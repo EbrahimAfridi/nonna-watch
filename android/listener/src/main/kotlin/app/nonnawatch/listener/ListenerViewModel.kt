@@ -166,7 +166,7 @@ class ListenerViewModel(
                 paused = service.mic is MicState.Paused,
                 status = micStatus(service.mic),
                 micLevels = (service.mic as? MicState.Recording)?.levels,
-                hubStatus = hubStatus(service.hub),
+                hubStatus = hubStatus(service.hub) + waitingText(service.lightsWaiting),
                 lightStatus = service.light?.let(::lightStatus).orEmpty(),
                 questionStatus = service.question?.let(::questionStatus).orEmpty(),
             )
@@ -249,6 +249,13 @@ private fun hubStatus(hub: LinkState): String = when (hub) {
         "Hub: connected to $name · ${formatDuration(hub.secondsSent)} sent"
     }
     is LinkState.Waiting -> "Hub: ${hub.reason}. Trying again in ${hub.retryInSeconds} s"
+}
+
+/** Light changes saved on the phone until the hub can be reached (A5); nothing when none wait. */
+private fun waitingText(lightsWaiting: Int): String = when {
+    lightsWaiting <= 0 -> ""
+    lightsWaiting == 1 -> " · 1 light change waiting"
+    else -> " · $lightsWaiting light changes waiting"
 }
 
 /** "42 s", "3 min 5 s", "1 h 2 min": readable during the one-hour screen-off test (M2). */

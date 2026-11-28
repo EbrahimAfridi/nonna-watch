@@ -125,7 +125,7 @@ reading, and each change goes to the hub as a `light` message (docs/api-contract
   the light was already on or off, so the hub gets no "light on" for it.
 - The message has the time of the change. The hub prints
   `kitchen      light dark (3 lux) at 03:12:40.5`.
-- A change while the hub cannot be reached is dropped for now; A5 keeps it and sends it later.
+- A change while the hub cannot be reached waits on the phone and goes later (A5, below).
 - No permission is needed. A phone without a light sensor still listens; the line says so.
 
 Known limits:
@@ -151,6 +151,48 @@ With the hub running, cover the sensor (top edge, near the front camera) with a 
 prints `light dark`; take the finger away: `light bright`. Then press the power button to turn the
 screen off, wait 10 s, and cover and uncover the sensor again. If the hub prints nothing, that
 phone stops the sensor with the screen off; note it for the report.
+
+## Listener: light changes wait for the hub (A5)
+
+When the hub cannot be reached (the hotspot dropped, the hub laptop restarted), the phone keeps
+listening, but sound heard meanwhile is thrown away: the contract never keeps audio. Light changes
+are small, so they wait instead, in a local database (Room, the form's "Local DB" item):
+
+- Every light change is saved first and sent from there. After the next welcome the waiting ones
+  go out, the oldest first, each with the time it happened (the contract allows this), and are
+  then deleted. The hub prints them with that time, so a line can say 23:40 while the clock says
+  23:55.
+- While some wait, the hub line says so: `Hub: hub not reachable. Trying again in 8 s · 2 light
+  changes waiting`.
+- They survive Stop, closing the app and a restart of the phone; the next time the phone connects
+  they are sent.
+- Only light changes are kept. Not audio (the contract), not heartbeats (only the battery now
+  matters), not a check-in answer (after a lost connection the hub has already alerted).
+- Limits: changes older than 24 hours are deleted, and at most 500 are kept, the newest. A change
+  saved for another room is deleted when the phone starts in a new room, since the hub would file
+  it under the new one.
+- The database is in the app's private storage and is not backed up (`allowBackup="false"`). A
+  database problem (for example a full phone) is logged and listening goes on.
+
+Known limit: the hub sends no receipt for a light message, so a change handed to the connection in
+the moment it breaks can still be lost. Fixing that needs a protocol change.
+
+### Test it (emulator or phone, with the hub)
+
+1. Start listening while the hub runs. Move the emulator's Light slider (or cover the phone's
+   sensor) once: the hub prints the change at once.
+2. Make the hub unreachable: stop the hub (Ctrl+C), or turn on airplane mode on the phone. The hub
+   line says `hub not reachable`.
+3. Move the slider to 3, wait a little, then to 100. The hub line ends with `2 light changes
+   waiting`.
+4. Start the hub again (or turn airplane mode off). Within 30 s the phone reconnects, the hub
+   prints `light dark` and `light bright` with the earlier times, and `waiting` disappears.
+5. Through a restart: repeat step 2 and 3, then tap **Stop listening**, swipe the app away, open it
+   and tap **Start listening** with the hub running. The waiting changes are sent after the welcome.
+
+To see the database itself, run the app from Android Studio and open **View → Tool Windows → App
+Inspection → Database Inspector**: the table `waiting_lights` in `listener.db` fills while the hub
+is out of reach and empties after the reconnect.
 
 ## Listener: the check-in question (A6)
 

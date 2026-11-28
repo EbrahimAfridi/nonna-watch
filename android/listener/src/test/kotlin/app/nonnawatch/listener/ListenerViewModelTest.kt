@@ -80,7 +80,8 @@ class ListenerViewModelTest {
         room: Room = Room.HALLWAY,
         question: QuestionState? = null,
         light: LightStatus? = null,
-    ) = ServiceState.Running(room, mic, hub, question, light)
+        lightsWaiting: Int = 0,
+    ) = ServiceState.Running(room, mic, hub, question, light, lightsWaiting)
 
     // viewModelScope runs on Android's main thread; in a PC test a test dispatcher stands in.
     @Before
@@ -213,6 +214,27 @@ class ListenerViewModelTest {
 
         control.state.value = running(hub = LinkState.Waiting("hub not reachable", retryInSeconds = 8))
         assertEquals("Hub: hub not reachable. Trying again in 8 s", viewModel.state.value.hubStatus)
+    }
+
+    @Test
+    fun theHubLineSaysHowManyLightChangesWait() {
+        val viewModel = viewModel()
+        val away = LinkState.Waiting("hub not reachable", retryInSeconds = 8)
+
+        control.state.value = running(hub = away, lightsWaiting = 2)
+        assertEquals(
+            "Hub: hub not reachable. Trying again in 8 s · 2 light changes waiting",
+            viewModel.state.value.hubStatus,
+        )
+
+        control.state.value = running(hub = away, lightsWaiting = 1)
+        assertEquals(
+            "Hub: hub not reachable. Trying again in 8 s · 1 light change waiting",
+            viewModel.state.value.hubStatus,
+        )
+
+        control.state.value = running(lightsWaiting = 0) // all sent
+        assertEquals("Hub: connected to ebrahim-mac · 40 s sent", viewModel.state.value.hubStatus)
     }
 
     @Test

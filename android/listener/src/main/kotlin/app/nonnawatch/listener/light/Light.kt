@@ -57,13 +57,13 @@ class LightDetector {
 /**
  * Follows the light sensor until cancelled. [readings] is null when the phone has none. Every
  * reading goes to [status] for the screen; each change from dark to bright or back goes to
- * [onChange], stamped with [clock].
+ * [onChange] (the service saves it in the [LightBuffer]), stamped with [clock].
  */
 suspend fun followLight(
     readings: Flow<Float>?,
     clock: () -> Long,
     status: (LightStatus) -> Unit,
-    onChange: (LightChange) -> Unit,
+    onChange: suspend (LightChange) -> Unit,
 ) {
     if (readings == null) {
         status(LightStatus.NoSensor)
