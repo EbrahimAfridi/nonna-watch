@@ -15,8 +15,8 @@ sealed interface ServiceState {
 
     /**
      * Listening in [room]: what the microphone and the link to the hub are doing, the last
-     * check-in question the hub asked for ([question] is null until it asks), and the light
-     * sensor ([light] is null while paused).
+     * check-in question the hub asked for ([question] is null until it asks), the light sensor
+     * ([light] is null while paused), and how many light changes wait for the hub.
      */
     data class Running(
         val room: Room,
@@ -24,6 +24,7 @@ sealed interface ServiceState {
         val hub: LinkState,
         val question: QuestionState? = null,
         val light: LightStatus? = null,
+        val lightsWaiting: Int = 0,
     ) : ServiceState
 }
 

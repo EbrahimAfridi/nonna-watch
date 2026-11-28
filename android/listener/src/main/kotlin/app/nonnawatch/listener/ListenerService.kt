@@ -32,7 +32,9 @@ import app.nonnawatch.listener.hub.HubLink
 import app.nonnawatch.listener.hub.OkHttpHubSockets
 import app.nonnawatch.listener.hub.deviceModel
 import app.nonnawatch.listener.hub.hubHttpClient
+import app.nonnawatch.listener.light.LightBuffer
 import app.nonnawatch.listener.light.LightStatus
+import app.nonnawatch.listener.light.ListenerDatabase
 import app.nonnawatch.listener.light.followLight
 import app.nonnawatch.listener.light.lightReadings
 import app.nonnawatch.listener.settings.ListenerSettings
@@ -65,7 +67,9 @@ import kotlinx.coroutines.launch
  * Only how loud each second was stays, for the last minute, for the level drawing.
  *
  * While the microphone is on, the light sensor runs too, and each change from dark to bright or
- * back goes to the hub as a `light` message. Pause turns both off.
+ * back goes to the hub as a `light` message. Pause turns both off. Each change is saved in the
+ * phone's database first (A5), so one made while the hub is out of reach is sent after the
+ * reconnect, with the time it happened.
  *
  * When the hub asks, the check-in question plays from here too. Android 17 lets a background app
  * play sound only from a foreground service the person started while the app was on screen, which
@@ -123,6 +127,11 @@ class ListenerService : Service() {
         holdLocks()
         val paused = ServiceStateHolder.paused.apply { value = false }
         val voiceCheck = androidCheckInQuestion(this, speechFileName = "question.wav", log = { Log.i(TAG, it) })
+        val lights = LightBuffer(
+            dao = ListenerDatabase.get(this).waitingLights(),
+            room = settings.room,
+            log = { Log.w(TAG, it) },
+        )
         val link = HubLink(
             config = HubConfig(
                 url = settings.hubUrl,
@@ -136,6 +145,7 @@ class ListenerService : Service() {
             paused = paused,
             battery = ::readBattery,
             voiceCheck = voiceCheck,
+            lights = lights,
             log = { Log.i(TAG, it) },
         )
         val mic = MutableStateFlow<MicState>(MicState.Recording(secondsRecorded = 0))
@@ -143,10 +153,13 @@ class ListenerService : Service() {
 
         running = scope.launch {
             launch {
-                combine(mic, link.state, voiceCheck.state, light) { micState, hubState, question, lightStatus ->
-                    ServiceState.Running(settings.room, micState, hubState, question, lightStatus)
+                combine(mic, link.state, voiceCheck.state, light, lights.waiting) {
+                        micState, hubState, question, lightStatus, lightsWaiting ->
+                    ServiceState.Running(settings.room, micState, hubState, question, lightStatus, lightsWaiting)
                 }.collect { ServiceStateHolder.set(it) }
             }
+            // Changes left from another room, or older than a day, go before anything is sent.
+            launch { lights.tidy() }
             launch {
                 val reason = link.run() // returns only if the hub refuses this phone for good
                 stopWith(reason)
@@ -172,7 +185,7 @@ class ListenerService : Service() {
                             readings = lightReadings(this@ListenerService),
                             clock = System::currentTimeMillis,
                             status = { light.value = it },
-                            onChange = link::sendLight,
+                            onChange = lights::save, // the link sends it from there
                         )
                     }
                     record(

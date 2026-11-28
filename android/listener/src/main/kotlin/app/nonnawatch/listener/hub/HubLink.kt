@@ -11,7 +11,7 @@ import app.nonnawatch.core.protocol.helloMessage
 import app.nonnawatch.core.protocol.lightMessage
 import app.nonnawatch.core.protocol.parseHubMessage
 import app.nonnawatch.listener.audio.AudioChunk
-import app.nonnawatch.listener.light.LightChange
+import app.nonnawatch.listener.light.LightBuffer
 import app.nonnawatch.listener.voice.AskResult
 import app.nonnawatch.listener.voice.NotPlayedReason
 import app.nonnawatch.listener.voice.VoiceCheck
@@ -20,6 +20,7 @@ import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Everything the phone needs to reach the hub and introduce itself in `hello`. */
@@ -65,8 +67,10 @@ data class BatteryReading(val percent: Int, val charging: Boolean)
  * [voiceCheck] plays the check-in question when the hub sends `ask`, and keeps the family's
  * recording from `checkin_clip`. Audio and heartbeats keep going while the question plays.
  *
- * Call [send] and [sendLight] from the thread that runs [run] (the service uses the main thread
- * for all three).
+ * [lights] holds the light changes on their way to the hub: what waited while the hub was out of
+ * reach goes right after the welcome, and each new change as soon as it is saved.
+ *
+ * Call [send] from the thread that runs [run] (the service uses the main thread for both).
  */
 class HubLink(
     private val config: HubConfig,
@@ -74,6 +78,7 @@ class HubLink(
     private val paused: MutableStateFlow<Boolean>,
     private val battery: () -> BatteryReading,
     private val voiceCheck: VoiceCheck,
+    private val lights: LightBuffer,
     private val clock: () -> Long = System::currentTimeMillis,
     private val jitter: () -> Double = ::randomJitter,
     private val log: (String) -> Unit = {},
@@ -111,19 +116,6 @@ class HubLink(
      */
     fun send(chunk: AudioChunk) {
         session?.sendAudio(chunk)
-    }
-
-    /**
-     * Tells the hub the room went dark or bright, if the hub has welcomed this phone. Until A5
-     * keeps them for later, a change while disconnected is dropped.
-     */
-    fun sendLight(change: LightChange) {
-        val current = session
-        if (current == null) {
-            log("Light ${change.state.wire}, not sent: not connected to the hub")
-            return
-        }
-        current.sendLight(change)
     }
 
     private suspend fun connectOnce(): SessionEnd {
@@ -187,6 +179,8 @@ class HubLink(
                 delay(HEARTBEAT_MS)
             }
         }
+        // What waited while the hub was out of reach goes now; after that, each new change.
+        launch { lights.saved.collect { current.sendWaitingLights() } }
         val end = readUntilEnd(events, current)
         // Stops the heartbeats, and a question still playing: the hub cannot hear the answer over
         // a lost connection, and alerts the family by itself when no ask_played comes.
@@ -270,9 +264,22 @@ class HubLink(
             socket.sendText(heartbeatMessage(clock(), reading.percent, reading.charging, paused.value))
         }
 
-        fun sendLight(change: LightChange) {
-            log("Light ${change.state.wire} (${change.lux} lux)")
-            socket.sendText(lightMessage(change.tsMs, change.state, change.lux))
+        /**
+         * Sends the waiting light changes, the oldest first, each with the time it happened. If
+         * the connection will not take one, it and the rest stay for the next connection.
+         */
+        suspend fun sendWaitingLights() {
+            val waiting = lights.waiting()
+            if (waiting.isEmpty()) return
+            val sent = mutableListOf<Long>()
+            for (light in waiting) {
+                val change = light.change
+                if (!socket.sendText(lightMessage(change.tsMs, change.state, change.lux))) break
+                sent += light.id
+            }
+            log("Sent ${sent.size} of ${waiting.size} waiting light change(s)")
+            // Also when the connection ends at this moment: a change that went out must not go twice.
+            withContext(NonCancellable) { lights.sent(sent) }
         }
     }
 

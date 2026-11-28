@@ -6,7 +6,10 @@ import app.nonnawatch.core.protocol.askNotPlayedMessage
 import app.nonnawatch.core.protocol.askPlayedMessage
 import app.nonnawatch.core.protocol.heartbeatMessage
 import app.nonnawatch.core.protocol.helloMessage
+import app.nonnawatch.core.protocol.lightMessage
 import app.nonnawatch.listener.audio.AudioChunk
+import app.nonnawatch.listener.light.FakeWaitingLightDao
+import app.nonnawatch.listener.light.LightBuffer
 import app.nonnawatch.listener.light.LightChange
 import app.nonnawatch.listener.voice.AskResult
 import app.nonnawatch.listener.voice.NotPlayedReason
@@ -49,8 +52,14 @@ class HubLinkTest {
         var cancelled = false
 
         val heartbeats get() = texts.filter { it.startsWith("""{"type":"heartbeat"""") }
+        val lightTexts get() = texts.filter { it.startsWith("""{"type":"light"""") }
+
+        /** How many more texts this connection takes; after that it refuses them, like one closing. */
+        var textsLeft = Int.MAX_VALUE
 
         override fun sendText(text: String): Boolean {
+            if (textsLeft <= 0) return false
+            textsLeft -= 1
             texts += text
             return true
         }
@@ -118,6 +127,8 @@ class HubLinkTest {
 
     private val sockets = FakeSockets()
     private val voiceCheck = FakeVoiceCheck()
+    private val lightRows = FakeWaitingLightDao()
+    private val lights = LightBuffer(lightRows, Room.KITCHEN, clock = { NOW })
     private val paused = MutableStateFlow(false)
     private val config = HubConfig(
         url = "ws://10.0.2.2:8000/ws/listener",
@@ -133,6 +144,7 @@ class HubLinkTest {
         paused = paused,
         battery = { BatteryReading(percent = 87, charging = true) },
         voiceCheck = voiceCheck,
+        lights = lights,
         clock = { NOW },
         jitter = { 1.0 },
     )
@@ -520,27 +532,70 @@ class HubLinkTest {
     }
 
     @Test
-    fun aLightChangeGoesToTheHubWithTheTimeItHappened() = runTest {
+    fun aLightChangeGoesToTheHubAtOnceWithTheTimeItHappened() = runTest {
         connect()
 
-        link.sendLight(LightChange(tsMs = 1_795_698_200_000L, state = LightState.DARK, lux = 3.5f))
+        lights.save(LightChange(tsMs = 1_795_698_200_000L, state = LightState.DARK, lux = 3.5f))
+        runCurrent()
 
         assertEquals(
-            """{"type":"light","ts_ms":1795698200000,"state":"dark","lux":3.5}""",
-            sockets.last.texts.last(),
+            listOf("""{"type":"light","ts_ms":1795698200000,"state":"dark","lux":3.5}"""),
+            sockets.last.lightTexts,
         )
+        assertTrue(lightRows.rows.isEmpty()) // sent, so no longer waiting
     }
 
     @Test
-    fun aLightChangeWhileNotConnectedIsDropped() = runTest {
+    fun lightChangesWhileTheHubIsOutOfReachWaitAndGoAfterTheWelcome() = runTest {
         startLink()
         runCurrent()
-        link.sendLight(LightChange(tsMs = NOW, state = LightState.BRIGHT, lux = 112f)) // before the welcome
+        sockets.last.hub(SocketEvent.Failed(httpCode = null, message = "Connection refused"))
+        runCurrent()
 
+        lights.save(LightChange(tsMs = NOW - 60_000, state = LightState.DARK, lux = 3f))
+        lights.save(LightChange(tsMs = NOW - 30_000, state = LightState.BRIGHT, lux = 112f))
+        runCurrent()
+        assertEquals(2, lights.waiting.value)
+
+        advanceTimeBy(1_000) // the next try
+        runCurrent()
         sockets.last.welcome()
         runCurrent()
 
-        assertTrue(sockets.last.texts.none { it.contains("\"light\"") })
+        assertEquals(
+            listOf(
+                lightMessage(NOW - 60_000, LightState.DARK, 3f),
+                lightMessage(NOW - 30_000, LightState.BRIGHT, 112f),
+            ),
+            sockets.last.lightTexts,
+        )
+        assertEquals(0, lights.waiting.value)
+    }
+
+    @Test
+    fun whatTheConnectionWouldNotTakeStaysForTheNextOne() = runTest {
+        lights.save(LightChange(tsMs = NOW - 60_000, state = LightState.DARK, lux = 3f))
+        lights.save(LightChange(tsMs = NOW - 30_000, state = LightState.BRIGHT, lux = 112f))
+        startLink()
+        runCurrent()
+        val first = sockets.last
+        first.textsLeft = 2 // the heartbeat after the welcome, one light change, then it is closing
+
+        first.welcome()
+        runCurrent()
+        assertEquals(1, first.lightTexts.size)
+        assertEquals(1, lights.waiting.value)
+
+        first.hub(SocketEvent.Failed(httpCode = null, message = "Software caused connection abort"))
+        runCurrent()
+        advanceTimeBy(1_000)
+        runCurrent()
+        sockets.last.welcome()
+        runCurrent()
+
+        // Only the one that did not go: none twice, none lost.
+        assertEquals(listOf(lightMessage(NOW - 30_000, LightState.BRIGHT, 112f)), sockets.last.lightTexts)
+        assertEquals(0, lights.waiting.value)
     }
 
     @Test
