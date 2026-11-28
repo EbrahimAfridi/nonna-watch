@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Firebase (sign-in, Firestore, push) comes in A7 and A8. -->
+<!-- Firebase sign-in and Firestore (A7) add the internet permissions they need themselves. Push
+     notifications come in A8. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application

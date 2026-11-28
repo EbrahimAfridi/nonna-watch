@@ -1,6 +1,8 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    // Reads google-services.json (this folder, never committed, D34) while the app builds.
+    alias(libs.plugins.google.services)
 }
 
 android {
@@ -33,5 +35,15 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
+    // Sign-in (A7): Credential Manager shows the Google account picker, Firebase Auth checks it.
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
+    // The home, today's timeline and the alerts, live from Firestore (A7).
+    implementation(libs.firebase.firestore)
+
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
