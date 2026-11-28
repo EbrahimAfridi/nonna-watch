@@ -1,0 +1,88 @@
+package app.nonnawatch.family.data
+
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+
+/**
+ * The family app's data. The flows are live: each emits again when Firestore changes, and a
+ * problem (no permission, no network for a long time) ends the flow with a [DataProblem].
+ *
+ * An interface, so the ViewModels can be tested on the PC without Firebase.
+ */
+interface FamilyRepository {
+    /** The homes whose `memberEmails` holds [email] (lowercase); the rules allow only this query. */
+    fun homesOf(email: String): Flow<List<HomeSummary>>
+
+    /** The home, or null when it does not exist. */
+    fun home(homeId: String): Flow<Home?>
+
+    /** The events that started at [startMs] or later, the oldest first. */
+    fun eventsSince(homeId: String, startMs: Long): Flow<List<TimelineEvent>>
+
+    /** The newest [limit] alerts, the newest first. */
+    fun latestAlerts(homeId: String, limit: Int): Flow<List<Alert>>
+
+    suspend fun saveSettings(homeId: String, change: SettingsChange)
+}
+
+/** Something Firestore refused or could not do, said for the person holding the phone. */
+class DataProblem(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+class FirestoreFamilyRepository(
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+) : FamilyRepository {
+
+    override fun homesOf(email: String): Flow<List<HomeSummary>> =
+        db.collection("homes").whereArrayContains("memberEmails", email).snapshots()
+            .map { snapshot ->
+                snapshot.documents.map { homeSummaryFrom(it.id, it.data.orEmpty()) }.sortedBy { it.name }
+            }
+            .explained()
+
+    override fun home(homeId: String): Flow<Home?> =
+        db.collection("homes").document(homeId).snapshots()
+            .map { if (it.exists()) homeFrom(it.id, it.data.orEmpty()) else null }
+            .explained()
+
+    // `start >= midnight ordered by start` needs no extra index (docs/firestore-schema.md).
+    override fun eventsSince(homeId: String, startMs: Long): Flow<List<TimelineEvent>> =
+        db.collection("homes").document(homeId).collection("events")
+            .whereGreaterThanOrEqualTo("start", timestampOf(startMs))
+            .orderBy("start")
+            .snapshots()
+            .map { snapshot -> snapshot.documents.mapNotNull { eventFrom(it.id, it.data.orEmpty()) } }
+            .explained()
+
+    override fun latestAlerts(homeId: String, limit: Int): Flow<List<Alert>> =
+        db.collection("homes").document(homeId).collection("alerts")
+            .orderBy("time", Query.Direction.DESCENDING)
+            .limit(limit.toLong())
+            .snapshots()
+            .map { snapshot -> snapshot.documents.mapNotNull { alertFrom(it.id, it.data.orEmpty()) } }
+            .explained()
+
+    override suspend fun saveSettings(homeId: String, change: SettingsChange) {
+        try {
+            db.collection("homes").document(homeId).update(settingsUpdate(change)).await()
+        } catch (e: FirebaseFirestoreException) {
+            throw DataProblem(explain(e), e)
+        }
+    }
+
+    private fun <T> Flow<T>.explained(): Flow<T> = catch { e ->
+        throw if (e is FirebaseFirestoreException) DataProblem(explain(e), e) else e
+    }
+
+    private fun explain(e: FirebaseFirestoreException): String = when (e.code) {
+        FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+            "Firestore refused: this account is not in the home's memberEmails"
+        FirebaseFirestoreException.Code.UNAVAILABLE -> "Firestore cannot be reached; check the internet"
+        FirebaseFirestoreException.Code.UNAUTHENTICATED -> "you are signed out; sign in again"
+        else -> "Firestore: ${e.message ?: e.code.name}"
+    }
+}

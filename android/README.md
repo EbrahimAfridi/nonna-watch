@@ -4,7 +4,8 @@ The Kotlin apps of Nonna Watch, in one Gradle project:
 
 - `:listener`: the app on the phones around the house. It records the room and streams the audio
   to the hub (`docs/api-contract.md`).
-- `:family`: the family's app (from A7).
+- `:family`: the family's app: sign in with Google, today's timeline, the alerts and the home's
+  settings, live from Firestore (A7).
 - `:core`: code both apps share: the room ids and the protocol (messages and audio frames).
 
 ## Setup (once)
@@ -12,11 +13,16 @@ The Kotlin apps of Nonna Watch, in one Gradle project:
 1. Install Android Studio. It brings Java, the Android SDK and the emulator.
 2. In Android Studio, open the `android` folder (not the repository root). It writes
    `local.properties` with the SDK path. That file is gitignored; never commit it.
+3. Put `google-services.json` in `android/family/`. B sends it privately (D34, D42); it holds the
+   Firebase project's keys, is gitignored, and is never committed or pasted anywhere. The family
+   app does not build without it, and so neither do `gradlew test` and `gradlew assembleDebug`.
+   Without it, build only the listener: `.\gradlew.bat :listener:testDebugUnitTest
+   :listener:assembleDebug`.
 
 ## Build and test
 
-In Android Studio, pick the `listener` run configuration and press Run. From a terminal in
-`android/` (Windows PowerShell):
+In Android Studio, pick the `listener` or the `family` run configuration and press Run. From a
+terminal in `android/` (Windows PowerShell):
 
 ```
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
@@ -251,3 +257,62 @@ file is deleted. Text-to-speech normally plays its sound inside the voice app, a
 silence a background app's sound unless it comes from a foreground service the person started on
 screen. The listening service is one (the Start button), so sound played from the app itself is
 allowed.
+
+## Family app: sign-in, today, alerts, settings (A7)
+
+The family's app reads the home from Firestore (`docs/firestore-schema.md`) and shows it live: a
+new sound or alert appears about a second after the hub writes it.
+
+- **Sign in with Google.** Use the Google account that is in the home's `memberEmails` (for the
+  team, your Sapienza account, D42). Firebase keeps you signed in. The security rules show a home
+  only to its members, so another account sees "not in any home yet".
+- **The home.** With one home it opens by itself; with more, you pick one and the app remembers it.
+- **Today**: today's sounds, the newest on top: "Water tap, faucet · Kitchen · 08:12 · 2 min".
+  "Today" and all times are in the home's time zone (`Europe/Rome` for Maria), not the phone's,
+  and at the home's midnight the list starts over. Only the hub's sound names are shown, never
+  what was said (D25).
+- **Alerts**: the newest 50, with what happened, the room and time, the message the family got,
+  the voice check (all well, asked for help, no answer, could not play, waiting), the follow-up,
+  and the status (new, seen by…, resolved by…). Marking an alert seen or resolved comes with the
+  notifications (A8).
+- **Settings**: the home's languages, help words per language (separated by commas), and family
+  contacts. Save writes only these fields, which the rules allow; what someone else saves shows up
+  until you start editing. The hub does not read them yet: until E8 it uses its own help words
+  (`hub/nonna_hub/help_words.py`) and the languages it was started with (D44).
+
+Not yet: push notifications and call buttons (A8), the timeline chart and the offline copy in Room
+(A9). Firestore keeps its own copy of what was last shown, so the lists still open without
+internet.
+
+### What sign-in needs
+
+- `google-services.json` in `android/family/` (Setup, above).
+- The SHA-1 of the PC that builds the app, registered in Firebase by B (D34):
+  `.\gradlew.bat :family:signingReport`, the `SHA1` of the `debug` variant. Each PC has its own.
+- On the emulator, an image **with Google Play** (Device Manager shows the Play Store icon), and the
+  Google account added in the emulator's Settings → Accounts. A real phone works as it is.
+
+### Test it
+
+1. Run the `family` configuration and tap **Sign in with Google**; pick the account. Maria's home
+   opens on **Today**.
+2. With the hub running with Firestore (E6), make a sound near a listener (tap water, talk): it
+   appears on top of Today within about a second. The seed's fake history (C4) shows under Today
+   only for today's part of it.
+3. **Alerts** lists the home's alerts. On the hub's machine, a help word ("aiuto") makes a new one
+   appear at the top.
+4. **Settings**: untick and tick a language, change a help word, add a contact, **Save**. The page
+   says "Saved." In the Firebase console (Firestore → `homes/maria`), the fields have changed.
+   **Undo changes** goes back to what is saved.
+5. **Sign out**, then sign in with a Google account that is not in `memberEmails`: the app says it
+   is not in any home (M4: "a second Google account cannot read the home").
+
+### When sign-in does not work
+
+| The app says | Usually means |
+|---|---|
+| Android found no Google account to use… | No Google account on the phone, or this PC's SHA-1 is not registered in Firebase. |
+| Sign-in did not work: … developer console … | This PC's SHA-1 is not registered, or `google-services.json` is older than the registration. |
+| This account is not in any home yet | The email is not in `homes/{id}.memberEmails` (lowercase). |
+| Firestore refused: this account is not in the home's memberEmails | The same, for one list; or the rules changed. |
+| Firestore cannot be reached; check the internet | No network; the lists show what Firestore kept. |

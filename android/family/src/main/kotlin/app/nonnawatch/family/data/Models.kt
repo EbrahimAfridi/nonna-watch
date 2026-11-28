@@ -1,0 +1,68 @@
+package app.nonnawatch.family.data
+
+/*
+ * What the family app reads from Firestore, as plain Kotlin (docs/firestore-schema.md). Times are
+ * Unix milliseconds; Firestore's Timestamps are turned into these as they are read, so the rest of
+ * the app never touches a Firebase class.
+ */
+
+/** The signed-in family member. [email] is lowercase, as the security rules compare it. */
+data class FamilyUser(val email: String, val name: String)
+
+/** A home the signed-in person may see (their email is in its `memberEmails`). */
+data class HomeSummary(val id: String, val name: String)
+
+data class Contact(val name: String, val phone: String, val role: String)
+
+/** `homes/{id}`: only the fields A7 shows or edits. */
+data class Home(
+    val id: String,
+    val name: String,
+    /** An IANA name such as `Europe/Rome`; "today" and every time shown are in this zone. */
+    val timezone: String,
+    /** ISO 639-1 codes: `it`, `en`, `hi`, `ur`, `bs`. */
+    val languages: List<String>,
+    /** Language code → help words. */
+    val helpWords: Map<String, List<String>>,
+    val contacts: List<Contact>,
+)
+
+/** `homes/{id}/events/{id}`: one sound the hub heard (D30). */
+data class TimelineEvent(
+    val id: String,
+    val room: String,
+    /** YAMNet's name for the sound, such as "Water tap, faucet". Never what was said (D25). */
+    val sound: String,
+    /** The hub's category, such as `water`; may be empty. */
+    val category: String,
+    val startMs: Long,
+    val endMs: Long,
+)
+
+/** `homes/{id}/alerts/{id}`. */
+data class Alert(
+    val id: String,
+    /** The hub's or the cloud's name for it (D32), such as `help_word` or `routine_missing`. */
+    val type: String,
+    /** `alert` (urgent) or `notice` (gentle). */
+    val severity: String,
+    /** Empty when it is not about one room. */
+    val room: String,
+    val timeMs: Long,
+    /** Exactly the text the family received. */
+    val message: String,
+    /** `sent`, `seen` or `resolved`. */
+    val status: String,
+    val answeredBy: String?,
+    /** `fine`, `help`, `no_answer`, `not_played` or `pending`; null when no voice check ran. */
+    val voiceCheck: String?,
+    /** Set when she answered after an instant alert. */
+    val followUp: String?,
+)
+
+/** The three things the Settings tab changes; the security rules let a member change them. */
+data class SettingsChange(
+    val languages: List<String>,
+    val helpWords: Map<String, List<String>>,
+    val contacts: List<Contact>,
+)
