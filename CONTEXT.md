@@ -182,11 +182,14 @@ only hard rule is that a milestone is not "done" until the test for it passes on
   room + time. Timestamp log at every hop (captured / hub received / AI done / alert sent).
   Done: `rules.py` (plus crying and smoke alarm from the table in section 4) and `telegram.py`;
   `serve` prints each alert with its hops and sends it to Telegram; `telegram-test` checks the
-  bot and finds the group's chat id. Since E7, thud and glass ask first (D26, D27).
+  bot and finds the group's chat id. Since E7, thud and glass ask first (D26, D27). A check
+  started through `POST /ask` (B's `/ask` command) sends its result to the group (D43).
 - E6. Firestore sync: one document per event when it ends, heartbeat every 5 min, alerts
   immediately (D30). Done: `hub/nonna_hub/cloud_sync.py`, in the format of
   docs/firestore-schema.md; alerts also get their voice check result, follow-up and timings; writes
-  wait while offline (D37). Checked against the real project under a test home.
+  wait while offline (D37). Checked against the real project under a test home. Every alert
+  also rings the family app by FCM, data-only, by installation id, again when its voice check
+  result or follow-up comes (D48); checked with a dry run against the real project.
   Offline queue: if internet drops, keep working and flush later.
 - E7. Voice check hub side: send `ask` to the phone, listen 30 s for "fine"-words or help words,
   alert on silence or help, follow-up message if she answers after an instant alert.
@@ -195,9 +198,11 @@ only hard rule is that a milestone is not "done" until the test for it passes on
   question is asked in the home's first language (D27). Checked through a fake phone: "aiuto" →
   alert → "Stai bene?" → "sì, sto bene" → follow-up.
 - E8. Multi-room, smoke alarm, long-running water; hub config from `homes/{id}` settings.
-  Done except the config: one listener per room (E4), smoke alarm (E5), and a gentle notice
-  after 20 min of running water. Left: read languages, help words and the question from
-  `homes/{id}` once E6 exists.
+  Done: one listener per room (E4), smoke alarm (E5), a gentle notice after 20 min of running
+  water, and the home's settings: `serve` follows `homes/{id}` live (languages, help and fine
+  words, the family's recorded question sent to every phone as `checkin_clip`, D49); malformed
+  settings fall back to the defaults; `--languages` overrides the languages. The thresholds in
+  `settings` are not read yet (the defaults equal them).
 - E9. If no billing (section 11): the routine / long-silence / offline checks as a 15-minute loop
   inside the hub, using B's logic. Offline done, in either billing path: a room that sends nothing
   for 5 min alerts once, and again when it is back (D29). Routine and long silence done with B's
@@ -377,6 +382,13 @@ Three people, three AI assistants. To avoid redundant or diverging work:
   says which labels were left out and why; tune its thresholds on our own phone recordings.
 - Streaming 16 kHz 16-bit mono is 32 KB/s ≈ 2.76 GB/day per listener. That number is the
   privacy and bandwidth argument for the edge; measure it in Experiment 2.
+- After a pause the listener's `seq` goes on but its `capture_ms` jumps ahead by the pause. The hub
+  treats that jump like skipped frames; before it did, speech after a resume was timed 20+ s early.
+- Whisper base on the M1, per stretch of speech: a 2 s phrase takes 0.7 s in two languages and 2 s
+  in five; 8 s of speech 1.4 s and 3.8 s. Five languages (D44) still keep up with one or two
+  phones, but each help word is reported about 1.2 s later (Experiment 4).
+- Telegram keeps a bot's unread updates for 24 h only, and only one program may poll a bot
+  (`getUpdates`): stop B's bot before `telegram-test` lists chats, or the list comes back empty.
 - Citations in the requirements dated 2026 (WHO 842,000, Raspberry Pi $85, ISTAT Feb 2026)
   should be re-verified before the slides.
 
