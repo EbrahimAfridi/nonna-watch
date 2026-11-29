@@ -57,15 +57,15 @@ class Alert:
 
 CHECK_RESULTS = {
     "fine": 'The check-in question in the {room} at {time} was answered "{answer}".',
+    # Said even though a help word alerts by itself: within a minute of the last one it does not.
+    "help": 'The check-in question in the {room} at {time} was answered with a call for help: "{answer}".',
     "no_answer": "No answer to the check-in question in the {room} at {time}.",
     "not_played": "The {room} listener could not ask the check-in question at {time}.",
 }
 
 
-def check_result_message(room: str, asked_ms: int, outcome: str, answer: str) -> str | None:
-    """The result of a check the family asked for (POST /ask). None for a help word, which alerts by itself."""
-    if outcome not in CHECK_RESULTS:
-        return None
+def check_result_message(room: str, asked_ms: int, outcome: str, answer: str) -> str:
+    """The result of a check the family asked for (POST /ask)."""
     where = room.replace("_", " ")
     return "Nonna Watch: " + CHECK_RESULTS[outcome].format(room=where, time=local_time(asked_ms), answer=answer)
 
@@ -129,6 +129,10 @@ class RoomRules:
             return []
         self._water_noticed = True
         return [Alert("water_running", self._water_since_ms)]
+
+    def resumed(self) -> None:
+        """The phone was paused: whoever pressed Pause was up and about, so a thud before it is not a fall."""
+        self._thud_ms = None
 
     def reassured(self, kind: str) -> None:
         """The voice check started by an alert of this kind got a reassuring answer."""

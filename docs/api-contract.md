@@ -189,8 +189,8 @@ protocol change.
 
 Apply `paused` right away; the family may have paused while the phone was offline.
 
-**`checkin_clip`**: after `welcome` if the family has recorded a check-in message, and again whenever
-it changes.
+**`checkin_clip`**: after `welcome`, and again whenever the family's recording changes. With no
+recording the hub sends `clip_id: null`, so a phone also drops one deleted while it was away.
 
 ```json
 {"type": "checkin_clip", "clip_id": "3", "mime": "audio/mp4", "data_b64": "AAAAIGZ0eXBNNEEg..."}
@@ -324,3 +324,5 @@ The room is still picked on the phone.
 - Protocol 1 clarifications (2026-11-29, D50, D51): the hub never asks a paused phone, and `/ask`
   answers 409 for a paused room; the `ask_played` reasons are listed, with `paused` added. The
   phone's only change: if an ask arrives while paused, it replies `paused` instead of playing.
+- Protocol 1 clarification (2026-11-29, D56): with Firestore, `checkin_clip` follows every
+  `welcome`, with `clip_id: null` when there is no recording. The phone already handles null.

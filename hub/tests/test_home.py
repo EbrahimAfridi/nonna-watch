@@ -47,6 +47,7 @@ def test_a_recording_is_identified_by_when_it_was_recorded():
 def test_a_recording_that_is_not_usable_audio_is_left_out():
     unusable = [
         {"mime": "audio/mp4", "base64": "not base64!", "recordedAt": RECORDED_AT},
+        {"mime": "audio/mp4", "base64": "ÄÖÜ=", "recordedAt": RECORDED_AT},
         {"mime": "text/html", "base64": AUDIO, "recordedAt": RECORDED_AT},
         {"mime": "audio/mp4", "base64": "A" * (MAX_CLIP_CHARS + 4), "recordedAt": RECORDED_AT},
         {"mime": "audio/mp4", "recordedAt": RECORDED_AT},

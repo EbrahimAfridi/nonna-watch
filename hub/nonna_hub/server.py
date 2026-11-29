@@ -161,7 +161,7 @@ class Hub:
                     "paused": False,  # the schema has no family pause yet; the phone's own pause wins (D46)
                 }
             )
-            if self.home and self.home.clip:
+            if self.home:  # clip_id null too: a recording deleted while this phone was away
                 await websocket.send_json(clip_message(self.home.clip))
             phone = hello.device_model or "unknown phone"
             print(f"{hello.room:<12} connected: {phone}, app {hello.app_version or '?'}")
@@ -231,9 +231,14 @@ class Hub:
         loop = asyncio.get_running_loop()
 
         def on_snapshot(documents: list, _changes: list, _read_time: object) -> None:
-            if documents and documents[0].exists:
+            if not (documents and documents[0].exists):
+                return
+            try:
                 settings = self.read_home(documents[0].to_dict() or {})
-                loop.call_soon_threadsafe(self._in_background, self.apply_home(settings))
+            except Exception as error:  # an error here would end Firestore's watch until the hub restarts
+                print(f"Home settings not applied: {error}")
+                return
+            loop.call_soon_threadsafe(self._in_background, self.apply_home(settings))
 
         return self._sync.db.collection("homes").document(self._sync.home_id).on_snapshot(on_snapshot)
 
@@ -251,11 +256,12 @@ class Hub:
             listener.speech.use(settings.languages, settings.help_words)
         recording = "yes" if settings.clip else "no, the phone speaks the question"
         print(f"Home settings: languages {', '.join(settings.languages)}; family recording of the question: {recording}")
-        if settings.clip == (before.clip if before else None):
-            return  # the phones already have this recording, or there has never been one
+        if before and settings.clip == before.clip:
+            return  # the phones already have this recording
+        # The first settings go to every phone, so one that connected earlier also drops a deleted recording.
         for listener in list(self.listeners.values()):
-            if self.home is not settings:
-                return  # a newer change arrived while this one was sending, and sends its own recording
+            if self.home.clip != settings.clip:
+                return  # a newer change with another recording arrived meanwhile, and sends that one
             with contextlib.suppress(*PHONE_GONE):
                 await listener.websocket.send_json(clip_message(settings.clip))
 
@@ -323,6 +329,9 @@ class Hub:
             listener.slicer = self._new_slicer()
             for said in await asyncio.to_thread(listener.speech.flush):
                 await self._on_speech(listener, said)
+            if resumed and not skipped:
+                # A pause someone chose. Lost frames keep the thud timer: they may hide a real fall.
+                listener.rules.resumed()
         listener.next_seq = seq + 1
         listener.next_capture_ms = capture_ms + FRAME_MS
         listener.frames_received += 1
@@ -393,8 +402,7 @@ class Hub:
         if check.alert is None:
             if check.reason == "manual":  # asked for through POST /ask, such as the family's /ask in Telegram
                 result = check_result_message(listener.room, check.sent_ms, outcome, detail)
-                if result:
-                    self._deliver_later(listener.room, check.sent_ms, result)
+                self._deliver_later(listener.room, check.sent_ms, result)
             return  # a routine check: _on_finding decides what to report
         if not check.alert_sent:
             if outcome != "fine":
@@ -482,15 +490,17 @@ class Hub:
         for outcome in ("help", "fine"):
             if outcome in outcomes:
                 return outcome
-        return outcomes[0]
+        unanswered = [outcome for outcome in outcomes if outcome != "paused"]
+        return unanswered[0] if unanswered else "paused"
 
     async def _ask_and_wait(self, listener: Listener, reason: str) -> str:
+        """The check's outcome, or "paused" when the phone was paused as the question reached it."""
         try:
             check = await self.start_voice_check(listener, reason=reason)
         except PHONE_GONE:
             return "not_played"
-        outcome, _detail = await check.done
-        return outcome
+        outcome, detail = await check.done
+        return "paused" if (outcome, detail) == ("not_played", "paused") else outcome
 
     def _write_heartbeats(self) -> None:
         """devices/hub, which the cloud watches to notice a dead hub, and one document per room's phone."""

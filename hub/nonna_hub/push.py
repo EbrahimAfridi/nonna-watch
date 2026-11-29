@@ -83,10 +83,15 @@ class FamilyPush:
             android=messaging.AndroidConfig(priority="high" if data["severity"] == "alert" else "normal", ttl=TTL_S),
         )
         batch = self._send(message, app=self._app)
+        failures = []
         for (user, fid), response in zip(phones, batch.responses, strict=True):
             if isinstance(response.exception, messaging.UnregisteredError):
                 # That phone signed out or removed the app (D48).
                 user.update({"fcmInstallationIds": firestore.ArrayRemove([fid])})
+            elif response.exception:  # FCM answers per phone instead of raising, so say why here
+                failures.append(f"{type(response.exception).__name__}: {response.exception}")
+        if failures:
+            print(f"Push of {data['alertId']} failed for {len(failures)} of {len(phones)} phones: {failures[0]}")
 
     def _phones(self) -> list[tuple[firestore.DocumentReference, str]]:
         """(user document, Firebase installation id) for each phone of each member of the home."""

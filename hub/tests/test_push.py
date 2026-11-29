@@ -124,3 +124,20 @@ def test_a_home_whose_members_have_no_phones_sends_nothing():
     pusher.flush(5)
 
     assert fcm.messages == []
+
+
+def test_a_push_fcm_refuses_is_reported(capsys):
+    class RefusingFcm(FakeFcm):
+        def __call__(self, message, app=None):
+            self.messages.append(message)
+            refused = messaging.ThirdPartyAuthError("Auth error from APNS or Web Push Service")
+            return SimpleNamespace(responses=[SimpleNamespace(exception=refused) for _ in message.fids])
+
+    db, fcm = family(RefusingFcm())
+    pusher = FamilyPush(db, "maria", send=fcm)
+
+    pusher.push("thud_kitchen_1", "thud", "alert", "kitchen", "Possible fall.", 1)
+    pusher.flush(5)
+
+    assert "Push of thud_kitchen_1 failed for 3 of 3 phones: ThirdPartyAuthError" in capsys.readouterr().out
+    assert db.updates == []  # only phones that signed out are removed

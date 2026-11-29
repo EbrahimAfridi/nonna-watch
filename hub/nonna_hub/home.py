@@ -7,7 +7,6 @@ setting can change a check, but never switch one off by accident.
 """
 
 import base64
-import binascii
 import hashlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -78,7 +77,7 @@ def read_clip(clip: object) -> CheckInClip | None:
         return None
     try:
         base64.b64decode(data, validate=True)
-    except binascii.Error:
+    except ValueError:  # binascii.Error, or characters outside ASCII
         return None
     recorded = clip.get("recordedAt")
     if isinstance(recorded, datetime):
