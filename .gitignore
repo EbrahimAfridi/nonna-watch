@@ -17,6 +17,7 @@ __pycache__/
 
 # Models and audio test data (large, downloaded or shared separately)
 hub/models/
+android/listener/models/
 experiments/data/
 *.wav
 *.mp3

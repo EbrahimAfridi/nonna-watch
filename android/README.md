@@ -3,7 +3,8 @@
 The Kotlin apps of Nonna Watch, in one Gradle project:
 
 - `:listener`: the app on the phones around the house. It records the room and streams the audio
-  to the hub (`docs/api-contract.md`).
+  to the hub (`docs/api-contract.md`), or, in phone-only mode, checks it itself and writes alerts
+  to Firestore (A10).
 - `:family`: the family's app: sign in with Google, today's timeline, the alerts and the home's
   settings, live from Firestore (A7).
 - `:core`: code both apps share: the room ids and the protocol (messages and audio frames).
@@ -13,11 +14,12 @@ The Kotlin apps of Nonna Watch, in one Gradle project:
 1. Install Android Studio. It brings Java, the Android SDK and the emulator.
 2. In Android Studio, open the `android` folder (not the repository root). It writes
    `local.properties` with the SDK path. That file is gitignored; never commit it.
-3. Put `google-services.json` in `android/family/`. B sends it privately (D34, D42); it holds the
-   Firebase project's keys, is gitignored, and is never committed or pasted anywhere. The family
-   app does not build without it, and so neither do `gradlew test` and `gradlew assembleDebug`.
-   Without it, build only the listener: `.\gradlew.bat :listener:testDebugUnitTest
-   :listener:assembleDebug`.
+3. Put `google-services.json` in `android/family/` **and** in `android/listener/`: the same file,
+   which lists both apps. B sends it privately (D34, D42); it holds the Firebase project's keys, is
+   gitignored, and is never committed or pasted anywhere. Neither app builds without it, and so
+   neither do `gradlew test` and `gradlew assembleDebug`.
+4. The first build of the listener needs the internet: it downloads the sound model for
+   phone-only mode (A10, below) and keeps it in `android/listener/models/` (gitignored).
 
 ## Build and test
 
@@ -501,3 +503,98 @@ the Firebase project (D42).
 6. **The copy itself:** in Android Studio, **App Inspection → Database Inspector →
    `family.db`** shows `cached_events` (today's events) and `cached_days` (when they were saved).
    **Sign out**, refresh the inspector: both tables are empty.
+
+## Listener: phone-only mode (A10)
+
+**Where the sound goes** is a new setting on the listener, the `target` of
+`docs/firestore-schema.md`:
+
+- **Hub**: streams to the hub on the home network, as before.
+- **Cloud**: the same protocol to the hub's Cloud Run copy (C8), with its own address
+  (`wss://…/ws/listener`) and token. Both addresses are kept, so switching for an experiment needs
+  no retyping.
+- **Phone only**: no hub. The phone runs YAMNet itself and writes alerts to Firestore.
+
+### What phone-only mode does
+
+- **YAMNet on the phone** through MediaPipe's audio classifier (`tasks-audio` 1.2.3), the form's
+  "on-device NN model". It is Google's `yamnet.tflite`, **the same file the hub runs** (D21). The
+  build downloads it from Google's versioned address and checks its SHA-256 (the hub's), so it
+  cannot change or be swapped; the label list inside it is unpacked next to it. A copy stays in
+  `listener/models/` (gitignored), so later builds, also after a clean, need no internet.
+- **The hub's ears and rules.** The same 0.975 s windows overlapping by half, the same 19
+  household categories with the same labels and thresholds (`hub/nonna_hub/categories.py`), and
+  the same rules (`rules.py`): a scream, crying or moaning, breaking glass or a smoke alarm alerts
+  at once; a thud alerts if 10 s pass without a sign of life (speech, steps, a door, a cough,
+  cooking, the toilet, grooming; a TV does not count); each kind at most once a minute. Unit tests
+  read the hub's Python files and the security rules and fail if the phone's copy drifts.
+- **Five kinds of alert**, the ones the rules let a phone create: `scream`, `distress`, `thud`,
+  `glass`, `smoke_alarm`, with `source` = `phone`, the hub's id (`thud_kitchen_<ms>`) and the hub's
+  message ("Nonna Watch: Screaming heard in the kitchen at 14:03:12."). `timings` has
+  `capturedMs` (when it was heard), `aiDoneMs` (when the phone decided) and `alertSentMs` (when it
+  handed the alert to Firestore), for Experiment 1. The rules let nobody change an alert
+  afterwards, so the phone cannot add a later time.
+- **Heartbeat**: `homes/{id}/devices/listener-<room>` every 5 minutes, with `target` = `local`, the
+  battery, and `online` = false when listening stops.
+- **Without internet** the alert waits in Firestore's queue on the phone and goes out when the
+  internet is back; the screen says "not in Firestore yet" until then.
+- **Signed in as a family member** (Google, as in the family app): the rules let only someone in
+  the home's `memberEmails` write. With one home it is chosen by itself.
+
+What it does **not** do (D4): no help words ("aiuto" needs Whisper), and no "Are you okay?"
+question, because the phone cannot understand the answer; so a thud or glass alerts without it,
+unlike the hub. No running-water notice, no timeline events and no light changes (the rules do
+not let a phone write them), and so the light sensor stays off. Nothing sends pushes yet in any
+mode; the family sees the alert in the family app's Alerts tab.
+
+The screen shows "Phone only: alerts go to Maria's home · 2 alerts saved", **"Hearing: water
+(Water tap, faucet, 64 %)"** (the strongest sound on the list in the last second, to check a test
+sound by eye), and "Last alert: Screaming in the kitchen at 14:03:12, saved in Firestore".
+
+**Size:** MediaPipe's engine is about 30 MB for each kind of phone processor, stored uncompressed
+so it loads straight from the app. The listener carries three: 64-bit and 32-bit ARM for phones,
+and x86_64 for the emulator; the old 32-bit x86 emulator type is left out. The debug app is about
+113 MB, the family app about 19 MB. It is 16 KB-page aligned, so it also runs on the newest phones.
+
+### What it needs
+
+- `google-services.json` in `android/listener/` (Setup, above). The listener app
+  (`app.nonnawatch.listener`) is already registered in the Firebase project.
+- **The SHA-1 of the PC that builds the app, registered for the listener app** in Firebase
+  (Project settings → Your apps → the listener → Add fingerprint): `.\gradlew.bat
+  :listener:signingReport`, `SHA1` of `debug`. Each app needs it, even with the same SHA-1.
+- A Google account on the phone that is in `homes/maria.memberEmails`.
+- The current `cloud/firestore.rules` **deployed** in Firebase (B): Firestore → Rules shows
+  `validPhoneAlert`.
+
+### Test it
+
+On a real phone (the emulator's microphone works too, but a real room is the test):
+
+1. Run `listener`. Under **Where the sound goes** pick **Phone only**, tap **Sign in with Google**
+   and pick the account: "Signed in as …" and "Home: Maria". Pick the room, **Start listening**.
+2. "Phone only: loading the sound model…", then "alerts go to Maria's home · 0 alerts saved".
+   Talk, run the tap, close a door: the **Hearing** line follows (speech, water, door).
+3. **Scream**, or play a screaming clip from a laptop near the phone. Within a second or two:
+   "Last alert: Screaming in the kitchen at …, saved in Firestore". The family app's **Alerts**
+   tab shows it, and the Firebase console has `homes/maria/alerts/scream_kitchen_<ms>` with
+   `source` = `phone` and `timings`. A second scream within the minute does not alert again.
+4. **Thud:** drop a heavy bag near the phone and stay still and quiet: after 10 s "Thud, then no
+   movement". Again, but talk or walk within the 10 s: no alert. YAMNet scores thuds weakly; if
+   **Hearing** never says "thud", try something heavier or closer.
+5. **Glass:** play a breaking-glass clip: "Glass breaking", at once.
+6. **Offline:** aeroplane mode on, make a scream: "not in Firestore yet", and the first line
+   counts it. Aeroplane mode off: "saved in Firestore", and the alert appears in the family app.
+7. **Heartbeat:** the console's `homes/maria/devices/listener-kitchen` has `target` = `local` and
+   `lastHeartbeat` now. **Stop listening**: `online` turns false.
+8. Pick **Hub** again and start: it streams to the hub exactly as before.
+
+### When it does not work
+
+| The listener says | Usually means |
+|---|---|
+| Not listening: sign in with Google first… | Sign in under **Phone only**. |
+| Android found no Google account to use… / Sign-in did not work: … developer console … | No Google account on the phone, or this PC's SHA-1 is not registered **for the listener app**. |
+| … is not in any home's memberEmails | Add the email to `homes/maria.memberEmails` (lowercase). |
+| refused by Firestore: PERMISSION_DENIED … / heartbeat refused | The rules in Firebase are older than `cloud/firestore.rules`, or the account is not a member. |
+| Not listening: the sound model could not be loaded … | The app was built without the model; build again with the internet on. |

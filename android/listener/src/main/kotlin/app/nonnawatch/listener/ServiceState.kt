@@ -3,6 +3,8 @@ package app.nonnawatch.listener
 import app.nonnawatch.core.Room
 import app.nonnawatch.listener.hub.LinkState
 import app.nonnawatch.listener.light.LightStatus
+import app.nonnawatch.listener.local.PhoneOnlyState
+import app.nonnawatch.listener.settings.SoundTarget
 import app.nonnawatch.listener.voice.QuestionState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,14 +19,19 @@ sealed interface ServiceState {
      * Listening in [room]: what the microphone and the link to the hub are doing, the last
      * check-in question the hub asked for ([question] is null until it asks), the light sensor
      * ([light] is null while paused), and how many light changes wait for the hub.
+     *
+     * [target] says where the sound goes. Streaming to the hub or its Cloud Run copy fills [hub];
+     * phone-only mode (A10) has no link, no question and no light sensor, and fills [phoneOnly].
      */
     data class Running(
         val room: Room,
         val mic: MicState,
-        val hub: LinkState,
+        val hub: LinkState?,
         val question: QuestionState? = null,
         val light: LightStatus? = null,
         val lightsWaiting: Int = 0,
+        val target: SoundTarget = SoundTarget.HUB,
+        val phoneOnly: PhoneOnlyState? = null,
     ) : ServiceState
 }
 
