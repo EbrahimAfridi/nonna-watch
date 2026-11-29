@@ -316,3 +316,120 @@ internet.
 | This account is not in any home yet | The email is not in `homes/{id}.memberEmails` (lowercase). |
 | Firestore refused: this account is not in the home's memberEmails | The same, for one list; or the rules changed. |
 | Firestore cannot be reached; check the internet | No network; the lists show what Firestore kept. |
+
+## Family app: alerts on the phone (A8)
+
+- **Push notifications.** A new alert pops up on every signed-in family member's phone, also with
+  the app closed. Two channels, which can be set apart in Android's settings: **Alerts** (help
+  word, fall, screaming, glass, smoke alarm, a phone or the hub offline) ring and pop up;
+  **Notices** (water left running, a phone working again) arrive quietly. On Android 13+ the app
+  asks for the notification permission right after sign-in; if it is refused, the Alerts tab says
+  how to turn it on. Tapping a notification opens the Alerts tab.
+- **Call buttons** on the notification, at most three (Android shows no more):
+  **Call Maria** (the family contact whose role is `self`, Maria's own phone), **Call Rosa** (the
+  first contact whose role is `neighbour`), and **Call 112**, always. A contact without a number is
+  left out. The buttons open the dialer with the number filled in; the person presses call. Put
+  Maria's own number in Settings → Family contacts with the role `self`.
+- **Seen and Resolved** in the Alerts tab move the alert forward (`sent` → `seen` → `resolved`)
+  with your email and the time, so the rest of the family sees someone is on it. Resolving a new
+  alert also marks it seen. The rules allow only forward.
+- **The check-in question in your voice**, at the bottom of Settings: Record (at most 10 s, it
+  stops by itself), Play, Save recording or Discard; later Play or Delete. It is saved in
+  `homes/{id}.checkInClip` as base64 (Path B), about 40 KB, in the home's first language, with a
+  `recordedAt` time for the hub to use as `clip_id`. The microphone permission is asked when you
+  tap Record.
+- **Which phones get the pushes.** Since FCM 25.1.0 a phone registers by its *Firebase
+  installation ID* (the old token calls are deprecated; the manifest turns the new way on with
+  `firebase_messaging_installation_id_enabled`). After sign-in the app registers the phone, and
+  the id goes into `users/{uid}.fcmInstallationIds`, with `email`, `displayName` and `homes`.
+  Sign out first removes the id and unregisters the phone (at most 5 s without network; sign-out
+  then goes ahead, and FCM still refuses messages to an unregistered phone).
+
+Not yet, and not the app's part:
+
+- **Nobody sends the pushes yet.** On Spark there are no Cloud Functions; the hub can send them
+  with the Firebase Admin SDK (FCM is free on Spark), as below. Until then, test with the Firebase
+  console (below); alerts still reach Telegram and the Alerts tab.
+- **The hub does not forward the recording yet.** It must read `homes/{id}.checkInClip` and send
+  `checkin_clip` to the listener phones (docs/api-contract.md); the listener already plays it (A6).
+- `timings.alertReceivedMs`: the schema says the family app adds it, but the rules let the app
+  change only `status`, `answeredBy`, `seenAt` and `resolvedAt`, so it is left out.
+
+### The push message
+
+For whoever sends the alerts (the hub, or a Cloud Function under Path A). One FCM message per
+alert, to each phone of each member of the home:
+
+- **To:** every id in `users/{uid}.fcmInstallationIds` of each user whose `email` is in
+  `homes/{homeId}.memberEmails`. Send it with `fid`, not `token`: these are installation ids.
+- **Data only:** no `notification` part. With one, Android shows the message itself while the app
+  is closed, without the call buttons.
+- **All data values are strings** (FCM's rule), and the keys are exactly these:
+
+| Key | Needed | Example | Meaning |
+|---|---|---|---|
+| `homeId` | yes | `maria` | The home's document id. |
+| `alertId` | yes | `help_word_bathroom_1795698192400` | The alert's document id in `homes/{homeId}/alerts`. A second message with the same `alertId` replaces the notification instead of adding one: send again when the voice check result or the follow-up comes. |
+| `type` | no | `help_word` | D32's names; the notification's title says it in words ("Help word heard"). |
+| `severity` | no | `alert` | `alert` rings on the Alerts channel; `notice` arrives quietly. Missing: `alert`. |
+| `room` | no | `bathroom` | A room id (D22), or empty for the whole home. |
+| `message` | no | `Maria may need help. Heard 'aiuto' in the bathroom at 14:03.` | The alert's `message`, the notification's text. Missing: the title. |
+| `timeMs` | no | `1795698192400` | The alert's `time` in Unix ms, shown as the notification's time. |
+
+The whole message (FCM HTTP v1):
+
+```json
+{
+  "message": {
+    "fid": "<one id from users/{uid}.fcmInstallationIds>",
+    "android": { "priority": "high", "ttl": "3600s" },
+    "data": {
+      "homeId": "maria",
+      "alertId": "help_word_bathroom_1795698192400",
+      "type": "help_word",
+      "severity": "alert",
+      "room": "bathroom",
+      "message": "Maria may need help. Heard 'aiuto' in the bathroom at 14:03.",
+      "timeMs": "1795698192400"
+    }
+  }
+}
+```
+
+`priority: high` wakes a sleeping phone at once; a notice may use `normal`. `ttl: 3600s`: a phone
+that is off for longer gets no ring for an hour-old alert; it is in the Alerts tab anyway.
+
+With the Python Admin SDK (`firebase-admin` 7.5.0 or newer, which has `fids`):
+
+```python
+from firebase_admin import messaging
+
+batch = messaging.send_each_for_multicast(messaging.MulticastMessage(
+    fids=fids,  # at most 500
+    data={"homeId": "maria", "alertId": alert_id, "type": "help_word", "severity": "alert",
+          "room": "bathroom", "message": text, "timeMs": str(time_ms)},
+    android=messaging.AndroidConfig(priority="high", ttl=3600),
+))
+```
+
+An id whose send fails with "not found" (`messaging.UnregisteredError`) belongs to a phone that
+signed out or removed the app: remove it from that `users/{uid}.fcmInstallationIds`.
+
+### Test it
+
+1. Run the `family` configuration and sign in; allow notifications.
+2. **Settings → Family contacts:** add Maria's number with the role `self` (any number for a test),
+   keep the neighbour, **Save**.
+3. **A push without the hub:** in the Firebase console, **Messaging → New campaign →
+   Notifications**, any title and text, target the app `app.nonnawatch.family`, and under
+   **Additional options → Custom data** add `homeId` = `maria`, `alertId` = `test-1`, `type` =
+   `help_word`, `room` = `bathroom`. With the app **open**, the notification "Help word heard ·
+   Bathroom" comes with **Call Maria**, **Call Neighbour**, **Call 112**; each opens the dialer.
+   With the app **closed**, Android shows the console's own title and text without buttons
+   (the console always adds a `notification` part), and tapping it opens the Alerts tab. The
+   console's "Send test message" asks for an old-style token, which this app no longer has.
+4. **Alerts tab:** tap **Seen** on a new alert, then **Resolved**. In the Firebase console
+   (Firestore → `homes/maria/alerts/…`) `status`, `answeredBy`, `seenAt` and `resolvedAt` change.
+5. **Settings → Check-in question:** **Record**, say "Mamma, stai bene?", **Stop**, **Play**,
+   **Save recording**. `homes/maria` gets `checkInClip`. **Play** and **Delete** work on the saved one.
+6. **Sign out:** `users/{uid}.fcmInstallationIds` in Firestore loses this phone's id.

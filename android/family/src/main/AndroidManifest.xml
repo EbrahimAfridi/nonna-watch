@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Firebase sign-in and Firestore (A7) add the internet permissions they need themselves. Push
-     notifications come in A8. -->
+<!-- Firebase sign-in, Firestore (A7) and push messages (A8) add the internet permissions they need
+     themselves. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Shows the alert notifications on Android 13+; asked for after sign-in. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Records the family's check-in question; asked for when Record is tapped. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- The app also works without a microphone; only recording the question needs one. -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <application
         android:allowBackup="false"
@@ -9,13 +16,39 @@
         android:label="@string/app_name"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
+        <!-- singleTop: tapping a notification while the app is open reuses the screen. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Receives the push messages, also when the app is closed (A8). -->
+        <service
+            android:name=".push.AlertMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- FCM 25.1.0+ registers the phone by its Firebase installation ID instead of the
+             deprecated token API; the sender sends to that id ("fid", android/README.md). -->
+        <meta-data
+            android:name="firebase_messaging_installation_id_enabled"
+            android:value="true" />
+
+        <!-- For a message with a "notification" part that Android shows itself while the app is
+             closed (a Firebase console test): the same icon and the Alerts channel. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_alert" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="alerts" />
     </application>
 </manifest>

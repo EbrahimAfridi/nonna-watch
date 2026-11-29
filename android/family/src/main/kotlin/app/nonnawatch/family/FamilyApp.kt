@@ -14,6 +14,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -25,12 +26,23 @@ import app.nonnawatch.family.data.PickedAccount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+/** A tapped notification: open [homeId] on its Alerts tab. [count] makes each tap a new request. */
+data class OpenAlerts(val homeId: String, val count: Int)
+
 /** The whole family app: sign-in, then the home. */
 @Composable
-fun FamilyApp(viewModel: FamilyViewModel, repository: FamilyRepository, picker: GoogleAccountPicker) {
+fun FamilyApp(
+    viewModel: FamilyViewModel,
+    repository: FamilyRepository,
+    picker: GoogleAccountPicker,
+    openAlerts: OpenAlerts?,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // The notification's home opens, if this person is in it; otherwise the usual one does.
+    LaunchedEffect(openAlerts) { openAlerts?.homeId?.takeIf { it.isNotBlank() }?.let(viewModel::chooseHome) }
     when (val screen = state) {
         FamilyUiState.Starting -> Page { Text("Starting…") }
+        FamilyUiState.SigningOut -> Page { Text("Signing out…") }
         is FamilyUiState.SignedOut -> SignInPage(screen, viewModel, picker)
         is FamilyUiState.FindingHomes -> Page {
             Text("Signed in as ${screen.email}")
@@ -58,6 +70,7 @@ fun FamilyApp(viewModel: FamilyViewModel, repository: FamilyRepository, picker: 
         is FamilyUiState.InHome -> HomeScreen(
             screen = screen,
             repository = repository,
+            alertsRequest = openAlerts?.count ?: 0,
             onChangeHome = viewModel::changeHome,
             onSignOut = viewModel::signOut,
         )

@@ -6,9 +6,11 @@ import app.nonnawatch.family.data.Alert
 import app.nonnawatch.family.data.FamilyRepository
 import app.nonnawatch.family.data.TimelineEvent
 import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -17,8 +19,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /** A list that is still loading, has loaded, or could not be read. */
 sealed interface Section<out T> {
@@ -44,18 +49,32 @@ data class AlertRow(
     val followUp: String?,
     /** An alert rather than a gentle notice. */
     val urgent: Boolean,
+    /** Still new: a Seen button. */
+    val canMarkSeen: Boolean = false,
+    /** Not resolved yet: a Resolved button. */
+    val canResolve: Boolean = false,
 )
 
 data class HomeUiState(
     val today: Section<List<EventRow>> = Section.Loading,
     val alerts: Section<List<AlertRow>> = Section.Loading,
+    /** Alerts being marked right now; their buttons wait. */
+    val marking: Set<String> = emptySet(),
+    /** Why the last Seen or Resolved did not work. */
+    val alertProblem: String? = null,
 )
+
+/** Marking alerts: which are on their way, and the last problem. */
+private data class Marking(val ids: Set<String> = emptySet(), val problem: String? = null)
 
 /**
  * Today's timeline and the alerts of one home, live from Firestore (snapshots as Flow).
  *
  * "Today" is the home's day ([phoneZone] only if the home has no time zone): at the home's
  * midnight the timeline starts over by itself. The newest event is on top.
+ *
+ * An alert can be marked Seen or Resolved (A8), signed with [email], so the family knows someone
+ * is on it. The security rules let it move only forward.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(
@@ -63,7 +82,13 @@ class HomeViewModel(
     private val repository: FamilyRepository,
     private val clock: () -> Long = System::currentTimeMillis,
     private val phoneZone: ZoneId = ZoneId.systemDefault(),
+    private val email: String = "",
 ) : ViewModel() {
+
+    private val marking = MutableStateFlow(Marking())
+
+    /** The alerts as last read, for their current status when one is marked. */
+    private var shownAlerts: Map<String, Alert> = emptyMap()
 
     // One listener on the home document, for its time zone. While the screen is away for more
     // than 5 s (app in the background), Firestore stops listening, which saves reads.
@@ -82,11 +107,36 @@ class HomeViewModel(
         .catch { emit(Section.Failed(it.message ?: "today's sounds could not be read")) }
 
     private val alerts: Flow<Section<List<AlertRow>>> = repository.latestAlerts(homeId, ALERTS_SHOWN)
+        .onEach { list -> shownAlerts = list.associateBy { it.id } }
         .combine(zone) { alerts, zone -> ready(alerts.map { alertRow(it, clock(), zone) }) }
         .catch { emit(Section.Failed(it.message ?: "the alerts could not be read")) }
 
-    val state: StateFlow<HomeUiState> = combine(today, alerts, ::HomeUiState)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), HomeUiState())
+    val state: StateFlow<HomeUiState> = combine(today, alerts, marking) { today, alerts, marking ->
+        HomeUiState(today, alerts, marking.ids, marking.problem)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), HomeUiState())
+
+    fun markSeen(alertId: String) = mark(alertId, "seen")
+
+    fun markResolved(alertId: String) = mark(alertId, "resolved")
+
+    private fun mark(alertId: String, next: String) {
+        val alert = shownAlerts[alertId] ?: return
+        if (alertId in marking.value.ids) return
+        marking.update { it.copy(ids = it.ids + alertId, problem = null) }
+        viewModelScope.launch {
+            try {
+                // The list shows the new status by itself: Firestore's listener sees the change.
+                repository.markAlert(homeId, alertId, current = alert.status, next = next, email = email)
+                marking.update { it.copy(ids = it.ids - alertId) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                marking.update {
+                    it.copy(ids = it.ids - alertId, problem = "Not marked ${next}: ${e.message}")
+                }
+            }
+        }
+    }
 
     /** Today's midnight now, then each next midnight when it comes. */
     private fun daysIn(zone: ZoneId): Flow<Long> = flow {
@@ -125,4 +175,6 @@ internal fun alertRow(alert: Alert, nowMs: Long, zone: ZoneId) = AlertRow(
     voiceCheck = voiceCheckText(alert.voiceCheck),
     followUp = alert.followUp,
     urgent = alert.severity != "notice",
+    canMarkSeen = alert.status == "sent",
+    canResolve = alert.status != "resolved",
 )

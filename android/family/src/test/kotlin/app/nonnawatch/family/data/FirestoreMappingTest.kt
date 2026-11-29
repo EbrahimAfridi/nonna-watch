@@ -124,6 +124,56 @@ class FirestoreMappingTest {
         assertEquals("sent", alert?.status)
     }
 
+    // ---- A8 ----
+
+    @Test
+    fun aSavedClipIsReadAndAStoragePathIsNot() {
+        val withClip = homeFrom(
+            "maria",
+            mapOf("checkInClip" to mapOf("lang" to "it", "mime" to "audio/mp4", "base64" to "AAAAIGZ0eXBNNEEg", "recordedAt" to at)),
+        )
+        assertEquals(SavedClip("it", "audio/mp4", "AAAAIGZ0eXBNNEEg", 1_795_698_192_400L), withClip.clip)
+
+        assertNull(homeFrom("maria", mapOf("checkInClip" to mapOf("storagePath" to "clips/maria.m4a"))).clip) // Path A
+        assertNull(homeFrom("maria", emptyMap()).clip)
+    }
+
+    @Test
+    fun anAlertMovesOnlyForwardAndIsSigned() {
+        assertEquals(
+            mapOf("status" to "seen", "answeredBy" to "luca@example.com", "seenAt" to "NOW"),
+            alertStatusUpdate("sent", "seen", "luca@example.com", now = "NOW"),
+        )
+        assertEquals(
+            mapOf("status" to "resolved", "answeredBy" to "luca@example.com", "resolvedAt" to "NOW"),
+            alertStatusUpdate("seen", "resolved", "luca@example.com", now = "NOW"),
+        )
+        // Resolving a new alert also counts as seeing it.
+        assertEquals(
+            mapOf("status" to "resolved", "answeredBy" to "luca@example.com", "seenAt" to "NOW", "resolvedAt" to "NOW"),
+            alertStatusUpdate("sent", "resolved", "luca@example.com", now = "NOW"),
+        )
+        // The rules would refuse these, so they are never sent.
+        assertNull(alertStatusUpdate("resolved", "seen", "luca@example.com", now = "NOW"))
+        assertNull(alertStatusUpdate("seen", "seen", "luca@example.com", now = "NOW"))
+        assertNull(alertStatusUpdate("sent", "sent", "luca@example.com", now = "NOW"))
+    }
+
+    @Test
+    fun aNewClipIsBase64WithItsLanguageAndTime() {
+        val value = clipValue(NewClip("it", "audio/mp4", byteArrayOf(0, 0, 0, 32)), recordedAt = "NOW")
+
+        assertEquals(mapOf("lang" to "it", "mime" to "audio/mp4", "base64" to "AAAAIA==", "recordedAt" to "NOW"), value)
+    }
+
+    @Test
+    fun theUserDocumentHasTheSchemasFieldsButNoPushIdsFromHere() {
+        assertEquals(
+            mapOf("email" to "luca@example.com", "displayName" to "Luca", "homes" to "ADD maria"),
+            userRecord(FamilyUser("luca@example.com", "Luca", "uid-luca"), homes = "ADD maria"),
+        )
+    }
+
     @Test
     fun theSettingsUpdateHasOnlyTheThreeFieldsTheRulesAllow() {
         val update = settingsUpdate(
