@@ -106,6 +106,21 @@ class FakeChecker:
         return None if self.stored_elsewhere else {"type": finding.type, "message": finding.message}
 
 
+class FakePush:
+    """Stand-in for FamilyPush: records each push's data, as the family app would receive it."""
+
+    def __init__(self):
+        self.pushes = []
+
+    def push(self, alert_id, kind, severity, room, message, time_ms):
+        self.pushes.append(
+            {"alertId": alert_id, "type": kind, "severity": severity, "room": room, "message": message, "timeMs": str(time_ms)}
+        )
+
+    def flush(self, timeout_s):
+        pass
+
+
 class HearsEverywhere:
     """Stand-in for the categorizer: one category in every window."""
 

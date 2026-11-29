@@ -40,7 +40,8 @@ from nonna_hub.protocol import (
     parse_frame,
     parse_message,
 )
-from nonna_hub.cloud_sync import CloudSync, listener_id, timestamp
+from nonna_hub.cloud_sync import CloudSync, alert_id, listener_id, severity, timestamp
+from nonna_hub.push import FamilyPush
 from nonna_hub.rules import CHECK_AFTER, CHECK_FIRST, Alert, RoomRules, check_result_message, follow_up_message
 from nonna_hub.sound import HOP_SAMPLES, SoundClassifier
 from nonna_hub.speech import SpeechListener, Transcriber, Utterance
@@ -101,6 +102,7 @@ class Hub:
         checkin_language: str = "en",
         sync: CloudSync | None = None,
         checker: Checker | None = None,
+        push: FamilyPush | None = None,
     ):
         self._token = token.encode()
         self.hub_id = hub_id
@@ -110,6 +112,7 @@ class Hub:
         self._send_alert = send_alert
         self._sync = sync
         self._checker = checker
+        self._push = push
         self._findings_done: set[str] = set()  # alert ids answered fine or sent, so not asked again
         self._heartbeat_ms = 0  # when the hub last wrote its heartbeats
         self._question = QUESTIONS[checkin_language]
@@ -211,9 +214,11 @@ class Hub:
         return check
 
     async def stop(self) -> None:
-        """Give the queued Firestore writes a few seconds when the hub stops; offline, they are lost."""
+        """Give the queued Firestore writes and pushes a few seconds when the hub stops; offline, they are lost."""
         if self._sync:
             await asyncio.to_thread(self._sync.flush, 5)
+        if self._push:
+            await asyncio.to_thread(self._push.flush, 5)
 
     def devices(self) -> list[dict]:
         return [
@@ -355,6 +360,9 @@ class Hub:
             message = follow_up_message(check.alert, listener.room, detail)
             stored["followUp"] = message
             self._deliver_later(listener.room, check.alert.at_ms, message)
+            self._push_alert(listener.room, check.alert, message, quietly=True)  # replaces the ringing one
+        else:
+            self._push_alert(listener.room, replace(check.alert, check_outcome=outcome))
         self._update_alert(listener.room, check.alert, stored)
 
     async def watch_listeners(self) -> None:
@@ -405,6 +413,8 @@ class Hub:
         except Exception as error:  # sent all the same: the family must hear it even when Firestore is down
             print(f"{place:<12} {clock(at_ms)}   NOT STORED   {finding.alert_id}: {error}")
         self._deliver_later(place, at_ms, finding.message)
+        if self._push:
+            self._push.push(finding.alert_id, finding.type, finding.severity, finding.room, finding.message, at_ms)
 
     async def _ask_about(self, finding: Finding) -> str | None:
         """Ask in the finding's room, or in every room when the whole home is silent. Help anywhere wins.
@@ -474,6 +484,7 @@ class Hub:
             self._sync.alert(room, alert, voice_check=None, timings=None)
             self._sync.device(listener_id(room), {"online": alert.kind == "back_online"})
         self._deliver_later(room, alert.at_ms, alert.message(room))
+        self._push_alert(room, alert)
 
     def _raise_alert(
         self,
@@ -495,6 +506,13 @@ class Hub:
             voice_check = alert.check_outcome or ("pending" if checking else None)
             self._sync.alert(listener.room, alert, voice_check, timings)
         self._deliver_later(listener.room, alert.at_ms, alert.message(listener.room), timed_alert=alert)
+        self._push_alert(listener.room, alert)
+
+    def _push_alert(self, room: str, alert: Alert, message: str = "", quietly: bool = False) -> None:
+        """Ring the family app (D48). The same alert pushed again replaces its notification."""
+        if self._push:
+            level = "notice" if quietly else severity(alert.kind)
+            self._push.push(alert_id(room, alert), alert.kind, level, room, message or alert.message(room), alert.at_ms)
 
     def _update_alert(self, room: str, alert: Alert, fields: dict) -> None:
         if self._sync:
@@ -614,6 +632,7 @@ def serve(
     languages: list[str],
     telegram: Telegram | None,
     sync: CloudSync | None,
+    push: FamilyPush | None,
     routine_checks: bool = False,
 ) -> None:
     transcriber = Transcriber()
@@ -626,6 +645,7 @@ def serve(
         checkin_language=languages[0],
         sync=sync,
         checker=Checker(sync.db, sync.home_id) if sync and routine_checks else None,
+        push=push,
     )
     print(f"Phones connect to ws://{lan_address()}:{port}/ws/listener with HUB_TOKEN from hub/.env")
     print(f"Listening for help words in: {', '.join(languages)}. Check-in question: {QUESTIONS[languages[0]][0]}")
@@ -635,6 +655,7 @@ def serve(
         print("Telegram is not set up, so alerts only appear here (see hub/README.md)")
     if sync:
         print(f"Events, alerts and heartbeats go to Firestore under homes/{sync.home_id}")
+        print("Alerts also ring the family app on the phones of the home's members")
     else:
         print("Firestore is not set up, so nothing is stored in the cloud (see hub/README.md)")
     if routine_checks:

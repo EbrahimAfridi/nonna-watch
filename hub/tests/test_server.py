@@ -8,6 +8,7 @@ import pytest
 from fakes import (
     FakeChecker,
     FakeFirestore,
+    FakePush,
     FakeWhisper,
     HearsEverywhere,
     ScriptedWhisper,
@@ -292,7 +293,7 @@ def test_ask_refuses_a_paused_room(client):
 
 
 @contextmanager
-def hub_hearing(classifier, whisper, sent, categorizer=None, sync=None, checker=None):
+def hub_hearing(classifier, whisper, sent, categorizer=None, sync=None, checker=None, push=None):
     hub = Hub(
         TOKEN,
         "test-hub",
@@ -302,6 +303,7 @@ def hub_hearing(classifier, whisper, sent, categorizer=None, sync=None, checker=
         checkin_language="it",
         sync=sync,
         checker=checker,
+        push=push,
     )
     if categorizer:
         hub.categorizer = categorizer
@@ -338,6 +340,23 @@ def test_a_reassuring_answer_after_a_help_word_sends_a_follow_up(classifier):
     assert ask["text"] == "Stai bene?" and ask["reason"] == "help_word"
     assert 'Help word "aiuto"' in sent[0]
     assert 'the answer to the check-in question was "sto bene"' in sent[1]
+
+
+def test_an_alert_rings_the_family_app_and_its_follow_up_replaces_it_quietly(classifier):
+    push = FakePush()
+    whisper = ScriptedWhisper("Aiuto!", "Stai bene?", "Sì, sto bene.")
+    start = now_ms()
+    with hub_hearing(classifier, whisper, [], push=push) as client, phone(client) as websocket:
+        [ask] = stream(websocket, start, [0.5, 0])
+        stream(websocket, start, [0.5, 0], first_seq=2)  # the question, heard by the phone's own mic
+        played(websocket, ask, start, ended_after_s=3)
+        stream(websocket, start, [0.5, 0], first_seq=4)
+        eventually(lambda: len(push.pushes) == 2)
+
+    alert, follow_up = push.pushes
+    assert alert["alertId"] == follow_up["alertId"] and alert["alertId"].startswith("help_word_kitchen_")
+    assert (alert["severity"], follow_up["severity"]) == ("alert", "notice")
+    assert 'Help word "aiuto"' in alert["message"] and '"sto bene"' in follow_up["message"]
 
 
 def thud_then_ask(websocket, start):
@@ -498,6 +517,17 @@ def test_a_routine_finding_without_an_answer_is_reported_and_sent(classifier, mo
 
     assert checker.reported == [("routine_missing", "kitchen", "no_answer")]
     assert sent == [finding.message]
+
+
+def test_a_routine_alert_also_rings_the_family_app(classifier, monkeypatch):
+    monkeypatch.setattr(server, "ROUTINE_EVERY_S", 0.05)
+    finding = routine_finding("long_silence", "")
+    push = FakePush()
+    with hub_hearing(classifier, ScriptedWhisper(), [], checker=FakeChecker(finding), push=push):
+        eventually(lambda: push.pushes)
+
+    [pushed] = push.pushes
+    assert (pushed["alertId"], pushed["type"], pushed["room"]) == (finding.alert_id, "long_silence", "")
 
 
 def test_a_silent_home_with_no_phone_to_ask_is_reported_at_once(classifier, monkeypatch):

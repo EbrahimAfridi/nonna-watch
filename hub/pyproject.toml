@@ -10,6 +10,7 @@ dependencies = [
     "av<17",
     "fastapi>=0.165.0",
     "faster-whisper>=1.2.1",
+    "firebase-admin>=7.5",
     "google-cloud-firestore>=2.34.1",
     "nonna-cloud",
     "numpy",
@@ -24,7 +25,7 @@ nonna-hub = "nonna_hub.__main__:main"
 
 [dependency-groups]
 dev = [
-    "httpx>=0.29.0",
+    "httpx>=0.28.1",
     "pytest>=8",
 ]
 

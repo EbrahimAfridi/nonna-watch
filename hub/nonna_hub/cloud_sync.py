@@ -50,6 +50,10 @@ def alert_id(room: str, alert: Alert) -> str:
     return f"{alert.kind}_{room}_{alert.at_ms}"
 
 
+def severity(kind: str) -> str:
+    return "notice" if kind in NOTICES else "alert"
+
+
 def timestamp(epoch_ms: int) -> datetime:
     return datetime.fromtimestamp(epoch_ms / 1000, tz=UTC)
 
@@ -83,7 +87,7 @@ class CloudSync:
     def alert(self, room: str, alert: Alert, voice_check: str | None, timings: dict | None) -> None:
         document = {
             "type": alert.kind,
-            "severity": "notice" if alert.kind in NOTICES else "alert",
+            "severity": severity(alert.kind),
             "room": room,
             "time": timestamp(alert.at_ms),
             "message": alert.message(room),
