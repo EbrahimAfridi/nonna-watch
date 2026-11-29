@@ -51,6 +51,7 @@ def demo_home(member_emails: list[str], telegram_chat_id: str = "") -> dict:
         "helpWords": HELP_WORDS,
         "fineWords": FINE_WORDS,
         "familyContacts": [
+            {"name": "Maria", "phone": "+39 000 000 0002", "role": "self"},       # "Call Maria" (D49)
             {"name": "Luca", "phone": "+39 000 000 0000", "role": "son"},
             {"name": "Neighbour", "phone": "+39 000 000 0001", "role": "neighbour"},
         ],
