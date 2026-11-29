@@ -4,8 +4,16 @@ import app.nonnawatch.core.Room
 import app.nonnawatch.core.protocol.LightState
 import app.nonnawatch.listener.hub.LinkState
 import app.nonnawatch.listener.light.LightStatus
+import app.nonnawatch.listener.local.Alarm
+import app.nonnawatch.listener.local.Detection
+import app.nonnawatch.listener.local.HomeChoice
+import app.nonnawatch.listener.local.LastAlert
+import app.nonnawatch.listener.local.PhoneAccount
+import app.nonnawatch.listener.local.PhoneOnlyState
+import app.nonnawatch.listener.local.PickedAccount
 import app.nonnawatch.listener.settings.ListenerSettings
 import app.nonnawatch.listener.settings.SettingsStore
+import app.nonnawatch.listener.settings.SoundTarget
 import app.nonnawatch.listener.voice.AskResult
 import app.nonnawatch.listener.voice.NotPlayedReason
 import app.nonnawatch.listener.voice.QuestionLanguage
@@ -67,12 +75,37 @@ class ListenerViewModelTest {
         override fun deviceId() = "test-device"
     }
 
+    /** Firebase sign-in and the homes, as phone-only mode sees them. */
+    private class FakeAccount : PhoneAccount {
+        override val email = MutableStateFlow<String?>(null)
+        var homes = listOf(HomeChoice("maria", "Maria"))
+        var homesProblem: Exception? = null
+        var refusal: Exception? = null
+        var signOuts = 0
+
+        override suspend fun signIn(idToken: String) {
+            refusal?.let { throw it }
+            email.value = "luca@example.com"
+        }
+
+        override suspend fun signOut() {
+            signOuts += 1
+            email.value = null
+        }
+
+        override suspend fun homes(email: String): List<HomeChoice> {
+            homesProblem?.let { throw it }
+            return homes
+        }
+    }
+
     private val control = FakeControl()
     private val settings = FakeSettings()
+    private val account = FakeAccount()
     private val ready = ListenerSettings("ws://10.0.2.2:8000/ws/listener", "secret", Room.KITCHEN)
 
     // UTC, so the clock times in these tests do not depend on this PC's time zone.
-    private fun viewModel() = ListenerViewModel(control, settings, zone = ZoneOffset.UTC)
+    private fun viewModel() = ListenerViewModel(control, settings, account, zone = ZoneOffset.UTC)
 
     private fun running(
         mic: MicState = MicState.Recording(secondsRecorded = 42, levels = listOf(0.25f, 0.75f)),
@@ -82,6 +115,15 @@ class ListenerViewModelTest {
         light: LightStatus? = null,
         lightsWaiting: Int = 0,
     ) = ServiceState.Running(room, mic, hub, question, light, lightsWaiting)
+
+    /** Listening in phone-only mode in the kitchen. */
+    private fun phoneOnly(phone: PhoneOnlyState) = ServiceState.Running(
+        Room.KITCHEN,
+        MicState.Recording(secondsRecorded = 42),
+        hub = null,
+        target = SoundTarget.LOCAL,
+        phoneOnly = phone,
+    )
 
     // viewModelScope runs on Android's main thread; in a PC test a test dispatcher stands in.
     @Before
@@ -399,6 +441,209 @@ class ListenerViewModelTest {
         assertEquals("1.8 s", tenthsOfSeconds(1_850))
         assertEquals("12.0 s", tenthsOfSeconds(12_000))
         assertEquals("0.0 s", tenthsOfSeconds(-5)) // a clock that stepped back
+    }
+
+    // ---- where the sound goes, and phone-only mode (A10) ----
+
+    @Test
+    fun theTargetAndTheCloudAddressAreSavedAtOnce() {
+        val viewModel = viewModel()
+
+        viewModel.selectTarget(SoundTarget.CLOUD)
+        viewModel.editCloudUrl("wss://nonna-hub-xyz.a.run.app/ws/listener")
+        viewModel.editCloudToken("cloud")
+
+        assertEquals(SoundTarget.CLOUD, viewModel.state.value.target)
+        assertEquals(
+            ListenerSettings(
+                target = SoundTarget.CLOUD,
+                cloudUrl = "wss://nonna-hub-xyz.a.run.app/ws/listener",
+                cloudToken = "cloud",
+            ),
+            settings.saved,
+        )
+        assertTrue(viewModel.readyToStart())
+    }
+
+    @Test
+    fun theTargetCannotChangeWhileListening() {
+        settings.saved = ready
+        val viewModel = viewModel()
+        control.state.value = running()
+
+        viewModel.selectTarget(SoundTarget.LOCAL)
+        viewModel.editCloudUrl("wss://elsewhere/ws/listener")
+
+        assertEquals(ready, settings.saved)
+    }
+
+    @Test
+    fun phoneOnlyNeedsSomeoneSignedInThenTheOnlyHomeIsChosenByItself() {
+        val viewModel = viewModel()
+        viewModel.selectTarget(SoundTarget.LOCAL)
+
+        assertFalse(viewModel.readyToStart())
+        assertEquals("Not listening: $SIGN_IN_FIRST", viewModel.state.value.status)
+
+        viewModel.signInStarted()
+        assertTrue(viewModel.state.value.account.busy)
+        viewModel.accountPicked(PickedAccount.Token("google-id-token"))
+
+        val signedIn = viewModel.state.value.account
+        assertEquals(AccountUi("luca@example.com", listOf(HomeChoice("maria", "Maria")), homeId = "maria"), signedIn)
+        assertEquals("maria", settings.saved.homeId)
+        assertTrue(viewModel.readyToStart())
+    }
+
+    @Test
+    fun withSeveralHomesThePersonChooses() {
+        account.homes = listOf(HomeChoice("maria", "Maria"), HomeChoice("piero", "Piero"))
+        account.email.value = "luca@example.com"
+        val viewModel = viewModel()
+        viewModel.selectTarget(SoundTarget.LOCAL)
+
+        assertFalse(viewModel.readyToStart())
+        assertEquals("Not listening: choose the home this phone listens for", viewModel.state.value.status)
+
+        viewModel.chooseHome("piero")
+        assertEquals("piero", settings.saved.homeId)
+        assertTrue(viewModel.readyToStart())
+    }
+
+    @Test
+    fun aHomeTheAccountWasTakenOutOfIsForgotten() {
+        settings.saved = ListenerSettings(target = SoundTarget.LOCAL, homeId = "old-home")
+        account.homes = listOf(HomeChoice("maria", "Maria"), HomeChoice("piero", "Piero"))
+        account.email.value = "luca@example.com"
+
+        viewModel()
+
+        assertEquals("", settings.saved.homeId)
+    }
+
+    @Test
+    fun anAccountInNoHomeIsToldWhatToDo() {
+        account.homes = emptyList()
+        val viewModel = viewModel()
+
+        account.email.value = "luca@example.com"
+
+        assertEquals(
+            "luca@example.com is not in any home's memberEmails; ask the family to add it",
+            viewModel.state.value.account.problem,
+        )
+    }
+
+    @Test
+    fun signInProblemsAreShown() {
+        val viewModel = viewModel()
+
+        viewModel.signInStarted()
+        viewModel.accountPicked(PickedAccount.Cancelled) // closing the picker is not a problem
+        assertEquals(AccountUi(), viewModel.state.value.account)
+
+        viewModel.accountPicked(PickedAccount.Failed("there is no Google account on this phone"))
+        assertEquals("Sign-in did not work: there is no Google account on this phone", viewModel.state.value.account.problem)
+
+        account.refusal = IllegalStateException("This credential is already associated with a different user account.")
+        viewModel.accountPicked(PickedAccount.Token("google-id-token"))
+        assertEquals(
+            "Firebase did not accept the sign-in: This credential is already associated with a different user account.",
+            viewModel.state.value.account.problem,
+        )
+
+        account.refusal = null
+        account.homesProblem = IllegalStateException("Firestore cannot be reached")
+        viewModel.accountPicked(PickedAccount.Token("google-id-token"))
+        assertEquals("The homes could not be read: Firestore cannot be reached", viewModel.state.value.account.problem)
+    }
+
+    @Test
+    fun signingOutForgetsTheHome() {
+        account.email.value = "luca@example.com"
+        val viewModel = viewModel()
+        assertEquals("maria", settings.saved.homeId)
+
+        viewModel.signOut()
+
+        assertEquals(1, account.signOuts)
+        assertEquals("", settings.saved.homeId)
+        assertEquals(AccountUi(), viewModel.state.value.account)
+    }
+
+    @Test
+    fun phoneOnlySaysWhereAlertsGoWhatItHearsAndHowTheLastAlertWent() {
+        account.email.value = "luca@example.com"
+        val viewModel = viewModel()
+        val thud = Alarm("thud", atMs = 1_795_698_192_400L, detectedMs = 1_795_698_203_000L)
+
+        control.state.value = phoneOnly(
+            PhoneOnlyState(
+                homeId = "maria",
+                ready = true,
+                heard = Detection("water", 0.64f, "Water tap, faucet"),
+                sent = 2,
+                waiting = 1,
+                last = LastAlert(thud),
+            ),
+        )
+
+        val state = viewModel.state.value
+        assertEquals(SoundTarget.LOCAL, state.target)
+        assertEquals("", state.hubStatus)
+        assertEquals("Phone only: alerts go to Maria's home · 2 alerts saved · 1 not in Firestore yet", state.phoneStatus)
+        assertEquals("Hearing: water (Water tap, faucet, 64 %)", state.heardStatus)
+        assertEquals("Last alert: Thud, then no movement in the kitchen at 13:03:12, not in Firestore yet", state.alertStatus)
+        assertFalse(state.phoneProblem)
+
+        control.state.value = phoneOnly(PhoneOnlyState("maria", ready = true, sent = 3, last = LastAlert(thud, sent = true)))
+        assertEquals("Phone only: alerts go to Maria's home · 3 alerts saved", viewModel.state.value.phoneStatus)
+        assertEquals("Hearing: nothing it listens for", viewModel.state.value.heardStatus)
+        assertEquals(
+            "Last alert: Thud, then no movement in the kitchen at 13:03:12, saved in Firestore",
+            viewModel.state.value.alertStatus,
+        )
+    }
+
+    @Test
+    fun phoneOnlyShowsTheModelLoadingAndRefusals() {
+        val viewModel = viewModel()
+
+        control.state.value = phoneOnly(PhoneOnlyState("maria"))
+        assertEquals("Phone only: loading the sound model…", viewModel.state.value.phoneStatus)
+        assertEquals("", viewModel.state.value.heardStatus)
+
+        val scream = Alarm("scream", atMs = 1_795_698_192_400L)
+        control.state.value = phoneOnly(
+            PhoneOnlyState(
+                "maria",
+                ready = true,
+                sent = 1,
+                last = LastAlert(scream, problem = "PERMISSION_DENIED: Missing or insufficient permissions."),
+                heartbeatProblem = "PERMISSION_DENIED: Missing or insufficient permissions.",
+            ),
+        )
+        val state = viewModel.state.value
+        assertEquals(
+            "Last alert: Screaming in the kitchen at 13:03:12, refused by Firestore: " +
+                "PERMISSION_DENIED: Missing or insufficient permissions.",
+            state.alertStatus,
+        )
+        assertEquals(
+            "Phone only: alerts go to maria's home · 1 alert saved · heartbeat refused: " +
+                "PERMISSION_DENIED: Missing or insufficient permissions.",
+            state.phoneStatus,
+        )
+        assertTrue(state.phoneProblem)
+    }
+
+    @Test
+    fun theCloudLinkSaysCloud() {
+        val viewModel = viewModel()
+
+        control.state.value = running().copy(target = SoundTarget.CLOUD)
+
+        assertEquals("Cloud: connected to ebrahim-mac · 40 s sent", viewModel.state.value.hubStatus)
     }
 
     @Test

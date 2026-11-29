@@ -37,9 +37,17 @@ import app.nonnawatch.listener.light.LightStatus
 import app.nonnawatch.listener.light.ListenerDatabase
 import app.nonnawatch.listener.light.followLight
 import app.nonnawatch.listener.light.lightReadings
+import app.nonnawatch.listener.local.FirestorePhoneSync
+import app.nonnawatch.listener.local.MediaPipeSoundModel
+import app.nonnawatch.listener.local.PhoneOnlyMode
+import app.nonnawatch.listener.local.PhoneOnlyProblem
+import app.nonnawatch.listener.local.signedInToFirebase
+import app.nonnawatch.listener.settings.HubAddress
 import app.nonnawatch.listener.settings.ListenerSettings
 import app.nonnawatch.listener.settings.PrefsSettingsStore
+import app.nonnawatch.listener.settings.SoundTarget
 import app.nonnawatch.listener.voice.androidCheckInQuestion
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +60,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Keeps the microphone on and streams it to the hub, also with the screen off and the app closed.
@@ -74,6 +83,10 @@ import kotlinx.coroutines.launch
  * When the hub asks, the check-in question plays from here too. Android 17 lets a background app
  * play sound only from a foreground service the person started while the app was on screen, which
  * this one is (the Start button).
+ *
+ * The Target setting (A10) picks where the sound goes: the hub, the hub's Cloud Run copy (the
+ * same protocol at another address), or nowhere: in phone-only mode YAMNet runs on this phone and
+ * alerts go straight to Firestore (PhoneOnlyMode). Audio is still never saved.
  */
 class ListenerService : Service() {
 
@@ -102,6 +115,10 @@ class ListenerService : Service() {
             stopWith(problem)
             return START_NOT_STICKY
         }
+        if (settings.target == SoundTarget.LOCAL && !signedInToFirebase()) {
+            stopWith(SIGN_IN_FIRST)
+            return START_NOT_STICKY
+        }
         if (!hasMicPermission()) {
             stopWith("the microphone permission is missing")
             return START_NOT_STICKY
@@ -126,6 +143,19 @@ class ListenerService : Service() {
     private fun startListening(settings: ListenerSettings) {
         holdLocks()
         val paused = ServiceStateHolder.paused.apply { value = false }
+        val mic = MutableStateFlow<MicState>(MicState.Recording(secondsRecorded = 0))
+        val address = settings.hubAddress()
+        running = if (address == null) phoneOnly(settings, paused, mic) else stream(settings, address, paused, mic)
+    }
+
+    /** Streams to the hub, or to its Cloud Run copy: the same protocol at another address. */
+    @SuppressLint("MissingPermission")
+    private fun stream(
+        settings: ListenerSettings,
+        address: HubAddress,
+        paused: MutableStateFlow<Boolean>,
+        mic: MutableStateFlow<MicState>,
+    ): Job {
         val voiceCheck = androidCheckInQuestion(this, speechFileName = "question.wav", log = { Log.i(TAG, it) })
         val lights = LightBuffer(
             dao = ListenerDatabase.get(this).waitingLights(),
@@ -134,8 +164,8 @@ class ListenerService : Service() {
         )
         val link = HubLink(
             config = HubConfig(
-                url = settings.hubUrl,
-                token = settings.token,
+                url = address.url,
+                token = address.token,
                 room = settings.room,
                 deviceId = settingsStore.deviceId(),
                 appVersion = BuildConfig.VERSION_NAME,
@@ -148,14 +178,15 @@ class ListenerService : Service() {
             lights = lights,
             log = { Log.i(TAG, it) },
         )
-        val mic = MutableStateFlow<MicState>(MicState.Recording(secondsRecorded = 0))
         val light = MutableStateFlow<LightStatus?>(null)
 
-        running = scope.launch {
+        return scope.launch {
             launch {
                 combine(mic, link.state, voiceCheck.state, light, lights.waiting) {
                         micState, hubState, question, lightStatus, lightsWaiting ->
-                    ServiceState.Running(settings.room, micState, hubState, question, lightStatus, lightsWaiting)
+                    ServiceState.Running(
+                        settings.room, micState, hubState, question, lightStatus, lightsWaiting, settings.target,
+                    )
                 }.collect { ServiceStateHolder.set(it) }
             }
             // Changes left from another room, or older than a day, go before anything is sent.
@@ -164,40 +195,105 @@ class ListenerService : Service() {
                 val reason = link.run() // returns only if the hub refuses this phone for good
                 stopWith(reason)
             }
-
-            var seconds = 0L
-            // collectLatest cancels the recording and the light sensor when the switch flips to
-            // paused, which releases the microphone: Android's microphone indicator turns off.
-            paused.collectLatest { isPaused ->
-                showNotification(settings.room, isPaused)
-                if (isPaused) {
-                    mic.value = MicState.Paused
-                    light.value = null
-                    return@collectLatest
-                }
-                // The drawing starts empty after a pause: it has no gap to show the pause, so the
-                // bars from before would look like the last few seconds.
-                var recording = MicState.Recording(seconds)
-                mic.value = recording
-                coroutineScope {
-                    launch {
-                        followLight(
-                            readings = lightReadings(this@ListenerService),
-                            clock = System::currentTimeMillis,
-                            status = { light.value = it },
-                            onChange = lights::save, // the link sends it from there
-                        )
-                    }
-                    record(
-                        onChunk = { chunk ->
-                            link.send(chunk) // the chunk is dropped after this
-                            recording = recording.plusSecond(chunk.level())
-                            seconds = recording.secondsRecorded
-                            mic.value = recording
-                        },
-                        onProblem = { message -> mic.value = MicState.Problem(message) },
+            listen(
+                room = settings.room,
+                paused = paused,
+                mic = mic,
+                onChunk = link::send, // the chunk is dropped after this
+                onPause = { light.value = null },
+                alongside = {
+                    followLight(
+                        readings = lightReadings(this@ListenerService),
+                        clock = System::currentTimeMillis,
+                        status = { light.value = it },
+                        onChange = lights::save, // the link sends it from there
                     )
+                },
+            )
+        }
+    }
+
+    /**
+     * Phone-only mode (A10): YAMNet on this phone, alerts and heartbeats straight to Firestore, as
+     * the family member signed in on the screen. No hub, so no check-in question; light changes
+     * have nowhere to go (the rules let a phone write only alerts and heartbeats), so the light
+     * sensor stays off.
+     */
+    @SuppressLint("MissingPermission")
+    private fun phoneOnly(
+        settings: ListenerSettings,
+        paused: MutableStateFlow<Boolean>,
+        mic: MutableStateFlow<MicState>,
+    ): Job {
+        val mode = PhoneOnlyMode(
+            openModel = { MediaPipeSoundModel.open(this) },
+            sync = FirestorePhoneSync(),
+            homeId = settings.homeId,
+            room = settings.room.id,
+            zone = ZoneId.systemDefault(),
+            clock = System::currentTimeMillis,
+            battery = { readBattery().percent },
+            log = { Log.i(TAG, it) },
+        )
+        return scope.launch {
+            launch {
+                combine(mic, mode.state) { micState, phone ->
+                    ServiceState.Running(
+                        settings.room, micState, hub = null, target = settings.target, phoneOnly = phone,
+                    )
+                }.collect { ServiceStateHolder.set(it) }
+            }
+            launch(Dispatchers.Default) { // classifying takes processor time
+                try {
+                    mode.run()
+                } catch (e: PhoneOnlyProblem) {
+                    Log.w(TAG, "Phone-only mode cannot run", e)
+                    withContext(Dispatchers.Main) { stopWith(e.message.orEmpty()) }
                 }
+            }
+            listen(room = settings.room, paused = paused, mic = mic, onChunk = mode::hear)
+        }
+    }
+
+    /**
+     * Records until cancelled, while not paused. Each second goes to [onChunk]; [alongside] runs
+     * next to the recording (the light sensor) and stops with it.
+     *
+     * collectLatest cancels the recording when the switch flips to paused, which releases the
+     * microphone: Android's microphone indicator turns off.
+     */
+    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+    private suspend fun listen(
+        room: Room,
+        paused: MutableStateFlow<Boolean>,
+        mic: MutableStateFlow<MicState>,
+        onChunk: (AudioChunk) -> Unit,
+        onPause: () -> Unit = {},
+        alongside: suspend () -> Unit = {},
+    ) {
+        var seconds = 0L
+        paused.collectLatest { isPaused ->
+            showNotification(room, isPaused)
+            if (isPaused) {
+                mic.value = MicState.Paused
+                onPause()
+                return@collectLatest
+            }
+            // The drawing starts empty after a pause: it has no gap to show the pause, so the
+            // bars from before would look like the last few seconds.
+            var recording = MicState.Recording(seconds)
+            mic.value = recording
+            coroutineScope {
+                launch { alongside() }
+                record(
+                    onChunk = { chunk ->
+                        onChunk(chunk)
+                        recording = recording.plusSecond(chunk.level())
+                        seconds = recording.secondsRecorded
+                        mic.value = recording
+                    },
+                    onProblem = { message -> mic.value = MicState.Problem(message) },
+                )
             }
         }
     }
