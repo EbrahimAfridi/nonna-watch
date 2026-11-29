@@ -226,6 +226,7 @@ family straight away instead of waiting 20 s.
 | `text_to_speech_failed`, `playback_failed` | It started but did not work. | Try the Test button; restart the phone. |
 | `timeout` | It had not finished after 20 s, when the hub stops waiting. | Try the Test button. |
 | `busy` | The hub asked again while a question was playing. The hub promises not to. | Tell the hub developer. |
+| `paused` | The listener is paused (its Pause button, or the family paused it), so it does not speak; it answers at once instead of playing. | Nothing; tap Resume to listen again. |
 
 ### Test the question (no hub needed)
 

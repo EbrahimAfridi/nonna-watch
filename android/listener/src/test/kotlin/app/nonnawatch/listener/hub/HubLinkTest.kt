@@ -504,6 +504,26 @@ class HubLinkTest {
     }
 
     @Test
+    fun anAskWhilePausedIsNotPlayedAndAnsweredPaused() = runTest {
+        connect()
+        val socket = sockets.last
+        socket.hubSays("""{"type": "set_paused", "paused": true}""")
+        runCurrent()
+
+        socket.hubSays(ASK)
+        runCurrent()
+
+        assertEquals(emptyList<Pair<String, String>>(), voiceCheck.asked) // nothing was played
+        assertEquals(askNotPlayedMessage("kitchen-1795698192000", reason = "paused"), socket.texts.last())
+
+        paused.value = false // Resume: the next question plays again
+        runCurrent()
+        socket.hubSays(ASK.replace("kitchen-1795698192000", "kitchen-2"))
+        runCurrent()
+        assertEquals(listOf("Mamma, stai bene?" to "it-IT"), voiceCheck.asked)
+    }
+
+    @Test
     fun losingTheConnectionStopsTheQuestion() = runTest {
         connect()
         val first = sockets.last

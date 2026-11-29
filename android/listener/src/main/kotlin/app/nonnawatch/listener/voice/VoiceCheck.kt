@@ -44,6 +44,9 @@ object NotPlayedReason {
 
     /** Another question was still playing. The hub promises one at a time, so this should not happen. */
     const val BUSY = "busy"
+
+    /** The listener is paused (Pause button or `set_paused`): it does not speak while paused. */
+    const val PAUSED = "paused"
 }
 
 /** The last check-in question the hub asked for, for the screen. */
