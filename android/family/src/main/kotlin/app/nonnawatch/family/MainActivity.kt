@@ -1,21 +1,37 @@
 package app.nonnawatch.family
 
+import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.nonnawatch.family.data.FirebaseFamilyAuth
+import app.nonnawatch.family.data.FirebasePushRegistration
 import app.nonnawatch.family.data.FirestoreFamilyRepository
 import app.nonnawatch.family.data.GoogleAccountPicker
 import app.nonnawatch.family.data.PrefsHomeChoiceStore
+import app.nonnawatch.family.push.AlertNotifications
 
 class MainActivity : ComponentActivity() {
+
+    /** Set when the app was opened from an alert notification. */
+    private var openAlerts by mutableStateOf<OpenAlerts?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The channels must exist before the first push, also one Android shows by itself.
+        AlertNotifications.createChannels(this)
+        // After a rotation the Intent is the same one: it was already handled.
+        if (savedInstanceState == null) handle(intent)
+
         val appContext = applicationContext
         val repository = FirestoreFamilyRepository()
         // The Google Services plugin writes this id from google-services.json while the app builds.
@@ -25,13 +41,37 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) {
                     FamilyApp(
                         viewModel = viewModel {
-                            FamilyViewModel(FirebaseFamilyAuth(appContext), repository, PrefsHomeChoiceStore(appContext))
+                            FamilyViewModel(
+                                auth = FirebaseFamilyAuth(appContext),
+                                repository = repository,
+                                choice = PrefsHomeChoiceStore(appContext),
+                                push = FirebasePushRegistration(appContext),
+                                log = { Log.w(TAG, it) },
+                            )
                         },
                         repository = repository,
                         picker = picker,
+                        openAlerts = openAlerts,
                     )
                 }
             }
         }
+    }
+
+    // singleTop: a notification tapped while the app is open arrives here.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handle(intent)
+    }
+
+    /** Our notifications, and Firebase console tests with a homeId, open the Alerts tab. */
+    private fun handle(intent: Intent?) {
+        val homeId = intent?.getStringExtra(AlertNotifications.EXTRA_HOME_ID) ?: return
+        openAlerts = OpenAlerts(homeId, count = (openAlerts?.count ?: 0) + 1)
+    }
+
+    private companion object {
+        const val TAG = "Family"
     }
 }

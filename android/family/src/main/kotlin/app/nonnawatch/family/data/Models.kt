@@ -6,8 +6,11 @@ package app.nonnawatch.family.data
  * the app never touches a Firebase class.
  */
 
-/** The signed-in family member. [email] is lowercase, as the security rules compare it. */
-data class FamilyUser(val email: String, val name: String)
+/**
+ * The signed-in family member. [email] is lowercase, as the security rules compare it. [uid] is
+ * Firebase's id for the person: their `users/{uid}` document holds this phone's push token.
+ */
+data class FamilyUser(val email: String, val name: String, val uid: String = "")
 
 /** A home the signed-in person may see (their email is in its `memberEmails`). */
 data class HomeSummary(val id: String, val name: String)
@@ -25,7 +28,18 @@ data class Home(
     /** Language code → help words. */
     val helpWords: Map<String, List<String>>,
     val contacts: List<Contact>,
+    /** The family's recorded check-in question (A8); null when there is none. */
+    val clip: SavedClip? = null,
 )
+
+/**
+ * `homes/{id}.checkInClip` under Path B: the recording as base64 (docs/firestore-schema.md).
+ * [base64] stays a string here, so two Homes compare by content.
+ */
+data class SavedClip(val lang: String, val mime: String, val base64: String, val recordedAtMs: Long?)
+
+/** A new recording to save; [audio] is the AAC file's bytes. */
+class NewClip(val lang: String, val mime: String, val audio: ByteArray)
 
 /** `homes/{id}/events/{id}`: one sound the hub heard (D30). */
 data class TimelineEvent(

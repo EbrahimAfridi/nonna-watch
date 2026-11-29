@@ -62,7 +62,8 @@ class FirebaseFamilyAuth(
         }
     }
 
-    private fun FirebaseUser.toFamilyUser() = FamilyUser(email = email.orEmpty().lowercase(), name = displayName.orEmpty())
+    private fun FirebaseUser.toFamilyUser() =
+        FamilyUser(email = email.orEmpty().lowercase(), name = displayName.orEmpty(), uid = uid)
 }
 
 /** What the Google account picker gave. */

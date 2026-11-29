@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -21,9 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
-/** Languages, help words per language, and family contacts of one home. */
+/**
+ * Languages, help words per language, and family contacts of one home; under them the check-in
+ * question in the family's voice, which is saved on its own.
+ */
 @Composable
-fun SettingsTab(viewModel: SettingsViewModel) {
+fun SettingsTab(viewModel: SettingsViewModel, clip: ClipViewModel) {
     val form = viewModel.form
     val editable = !viewModel.loading && !viewModel.saving
     Column(
@@ -100,5 +104,8 @@ fun SettingsTab(viewModel: SettingsViewModel) {
             TextButton(onClick = viewModel::undo, enabled = editable && viewModel.changed) { Text("Undo changes") }
         }
         viewModel.notice?.let { Text(it) }
+
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        ClipSection(clip)
     }
 }

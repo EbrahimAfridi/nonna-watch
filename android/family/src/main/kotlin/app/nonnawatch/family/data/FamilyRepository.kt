@@ -1,5 +1,6 @@
 package app.nonnawatch.family.data
 
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
@@ -28,6 +29,14 @@ interface FamilyRepository {
     fun latestAlerts(homeId: String, limit: Int): Flow<List<Alert>>
 
     suspend fun saveSettings(homeId: String, change: SettingsChange)
+
+    /** Moves an alert from [current] to [next] (`seen` or `resolved`), signed by [email]. */
+    suspend fun markAlert(homeId: String, alertId: String, current: String, next: String, email: String)
+
+    /** Saves the family's check-in question in the home, replacing the one before. */
+    suspend fun saveClip(homeId: String, clip: NewClip)
+
+    suspend fun deleteClip(homeId: String)
 }
 
 /** Something Firestore refused or could not do, said for the person holding the phone. */
@@ -66,9 +75,28 @@ class FirestoreFamilyRepository(
             .map { snapshot -> snapshot.documents.mapNotNull { alertFrom(it.id, it.data.orEmpty()) } }
             .explained()
 
-    override suspend fun saveSettings(homeId: String, change: SettingsChange) {
+    override suspend fun saveSettings(homeId: String, change: SettingsChange) = writing {
+        db.collection("homes").document(homeId).update(settingsUpdate(change)).await()
+    }
+
+    override suspend fun markAlert(homeId: String, alertId: String, current: String, next: String, email: String) {
+        val update = alertStatusUpdate(current, next, email, FieldValue.serverTimestamp()) ?: return
+        writing { db.collection("homes").document(homeId).collection("alerts").document(alertId).update(update).await() }
+    }
+
+    override suspend fun saveClip(homeId: String, clip: NewClip) = writing {
+        db.collection("homes").document(homeId)
+            .update("checkInClip", clipValue(clip, recordedAt = FieldValue.serverTimestamp()))
+            .await()
+    }
+
+    override suspend fun deleteClip(homeId: String) = writing {
+        db.collection("homes").document(homeId).update("checkInClip", FieldValue.delete()).await()
+    }
+
+    private suspend fun writing(write: suspend () -> Unit) {
         try {
-            db.collection("homes").document(homeId).update(settingsUpdate(change)).await()
+            write()
         } catch (e: FirebaseFirestoreException) {
             throw DataProblem(explain(e), e)
         }

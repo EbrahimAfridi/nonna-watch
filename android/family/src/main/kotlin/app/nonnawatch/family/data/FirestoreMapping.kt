@@ -1,6 +1,7 @@
 package app.nonnawatch.family.data
 
 import com.google.firebase.Timestamp
+import java.util.Base64
 import java.util.Date
 
 /*
@@ -23,6 +24,55 @@ internal fun homeFrom(id: String, data: Map<String, Any?>) = Home(
     contacts = (data["familyContacts"] as? List<*>).orEmpty().mapNotNull { contact ->
         (contact as? Map<*, *>)?.let { Contact(it.text("name"), it.text("phone"), it.text("role")) }
     },
+    clip = clipFrom(data["checkInClip"]),
+)
+
+/** Null when there is no recording, or only a Cloud Storage path (Path A), which A8 does not read. */
+private fun clipFrom(value: Any?): SavedClip? {
+    val clip = value as? Map<*, *> ?: return null
+    val base64 = clip.text("base64").ifBlank { return null }
+    return SavedClip(clip.text("lang"), clip.text("mime"), base64, epochMs(clip["recordedAt"]))
+}
+
+/**
+ * The update that moves an alert forward (A8): `sent` → `seen` → `resolved`, signed with
+ * [email]. The security rules allow only these four fields, only forward, and only with the
+ * member's own email. Null when [next] is not a step forward. Resolving a new alert also counts
+ * as seeing it. [now] is Firestore's server time in the app, any value in tests.
+ */
+internal fun alertStatusUpdate(current: String, next: String, email: String, now: Any): Map<String, Any>? {
+    val from = STATUSES.indexOf(current).coerceAtLeast(0)
+    val to = STATUSES.indexOf(next)
+    if (to <= from) return null
+    return buildMap {
+        put("status", next)
+        put("answeredBy", email)
+        if (from == 0) put("seenAt", now)
+        if (next == "resolved") put("resolvedAt", now)
+    }
+}
+
+private val STATUSES = listOf("sent", "seen", "resolved")
+
+/**
+ * `homes/{id}.checkInClip` for a new recording. `recordedAt` is not in the schema's example; the
+ * hub can use it as the `clip_id` it sends to the listeners (docs/api-contract.md, `checkin_clip`).
+ */
+internal fun clipValue(clip: NewClip, recordedAt: Any): Map<String, Any> = mapOf(
+    "lang" to clip.lang,
+    "mime" to clip.mime,
+    "base64" to Base64.getEncoder().encodeToString(clip.audio),
+    "recordedAt" to recordedAt,
+)
+
+/**
+ * `users/{uid}` as the family app writes it at sign-in; merged, so the phones' push ids
+ * (`fcmInstallationIds`, written when FCM registers a phone) stay. [homes] adds a home id.
+ */
+internal fun userRecord(user: FamilyUser, homes: Any): Map<String, Any> = mapOf(
+    "email" to user.email,
+    "displayName" to user.name,
+    "homes" to homes,
 )
 
 /** Null when the event has no start time: it could not be placed on the timeline. */

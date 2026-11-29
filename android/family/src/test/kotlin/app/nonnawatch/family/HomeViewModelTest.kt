@@ -7,6 +7,7 @@ import app.nonnawatch.family.data.TimelineEvent
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -41,7 +42,13 @@ class HomeViewModelTest {
 
     /** The ViewModel, with the phone in London (UTC) so the home's own zone visibly wins. */
     private fun TestScope.viewModel(): HomeViewModel {
-        val viewModel = HomeViewModel("maria", repository, clock = { start + testScheduler.currentTime }, phoneZone = ZoneOffset.UTC)
+        val viewModel = HomeViewModel(
+            "maria",
+            repository,
+            clock = { start + testScheduler.currentTime },
+            phoneZone = ZoneOffset.UTC,
+            email = "luca@example.com",
+        )
         // The screen collects the state; the lists only load while someone looks.
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
         return viewModel
@@ -163,6 +170,8 @@ class HomeViewModelTest {
                         voiceCheck = "Voice check: no answer",
                         followUp = null,
                         urgent = true,
+                        canMarkSeen = false, // seen already
+                        canResolve = true,
                     ),
                     AlertRow(
                         id = "water_running_kitchen_1",
@@ -173,6 +182,8 @@ class HomeViewModelTest {
                         voiceCheck = null,
                         followUp = null,
                         urgent = false,
+                        canMarkSeen = true,
+                        canResolve = true,
                     ),
                 ),
             ),
@@ -193,5 +204,75 @@ class HomeViewModelTest {
             viewModel.state.value.today,
         )
         assertEquals(Section.Ready(emptyList<AlertRow>()), viewModel.state.value.alerts) // the rest still works
+    }
+
+    // ---- Seen and Resolved (A8) ----
+
+    private fun alert(id: String, status: String) = Alert(
+        id = id, type = "help_word", severity = "alert", room = "bathroom", timeMs = romeTime(2026, 11, 29, 14, 3),
+        message = "Maria may need help.", status = status, answeredBy = null, voiceCheck = null, followUp = null,
+    )
+
+    @Test
+    fun seenAndResolvedAreSignedWithTheEmailAndStartFromWhatIsShown() = runTest {
+        repository.homeDoc.emit(home())
+        repository.alerts.value = listOf(alert("a", "sent"), alert("b", "seen"))
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.markSeen("a")
+        viewModel.markResolved("b")
+        runCurrent()
+
+        assertEquals(
+            listOf(listOf("a", "sent", "seen", "luca@example.com"), listOf("b", "seen", "resolved", "luca@example.com")),
+            repository.marked,
+        )
+        assertEquals(emptySet<String>(), viewModel.state.value.marking)
+    }
+
+    @Test
+    fun whileOneIsBeingMarkedItsButtonsWait() = runTest {
+        repository.homeDoc.emit(home())
+        repository.alerts.value = listOf(alert("a", "sent"))
+        val gate = CompletableDeferred<Unit>()
+        repository.saveGate = gate
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.markSeen("a")
+        runCurrent()
+        assertEquals(setOf("a"), viewModel.state.value.marking)
+        viewModel.markResolved("a") // a second tap meanwhile: ignored
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, repository.marked.size)
+        assertEquals(emptySet<String>(), viewModel.state.value.marking)
+    }
+
+    @Test
+    fun aRefusedMarkSaysWhy() = runTest {
+        repository.homeDoc.emit(home())
+        repository.alerts.value = listOf(alert("a", "sent"))
+        repository.markProblem = DataProblem("Firestore refused: this account is not in the home's memberEmails")
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.markResolved("a")
+        runCurrent()
+
+        assertEquals(
+            "Not marked resolved: Firestore refused: this account is not in the home's memberEmails",
+            viewModel.state.value.alertProblem,
+        )
+        assertEquals(emptySet<String>(), viewModel.state.value.marking)
+    }
+
+    @Test
+    fun aResolvedAlertHasNoButtons() {
+        val row = alertRow(alert("a", "resolved"), nowMs = start, zone = rome)
+        assertEquals(false, row.canMarkSeen)
+        assertEquals(false, row.canResolve)
     }
 }

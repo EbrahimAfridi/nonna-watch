@@ -43,6 +43,8 @@ dependencies {
     implementation(libs.googleid)
     // The home, today's timeline and the alerts, live from Firestore (A7).
     implementation(libs.firebase.firestore)
+    // Push notifications for new alerts (A8).
+    implementation(libs.firebase.messaging)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
