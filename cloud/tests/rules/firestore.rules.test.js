@@ -15,7 +15,8 @@ import {
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, setLogLevel, Timestamp, updateDoc, where,
+  arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp,
+  setDoc, setLogLevel, Timestamp, updateDoc, where,
 } from 'firebase/firestore';
 
 const LUCA = 'luca@gmail.com';     // family member of Maria's home
@@ -100,6 +101,29 @@ function phoneAlert(extra = {}) {
     message: 'A scream was heard in the kitchen.', status: 'sent', source: 'phone', ...extra,
   };
 }
+
+describe('the family app, exactly as it writes (A7, A8, D49)', () => {
+  test('settings: languages, help words and contacts with a self contact', async () => {
+    await assertSucceeds(updateDoc(doc(luca(), 'homes/maria'), {
+      languages: ['it', 'bs'],
+      helpWords: { it: ['aiuto'], bs: ['upomoć'] },
+      familyContacts: [{ name: 'Maria', phone: '+390000002', role: 'self' },
+                       { name: 'Ana', phone: '+390000003', role: 'neighbour' }],
+    }));
+  });
+
+  test('saving and deleting the check-in recording, with a server recordedAt', async () => {
+    await assertSucceeds(updateDoc(doc(luca(), 'homes/maria'), 'checkInClip',
+      { lang: 'it', mime: 'audio/mp4', base64: 'AAAA', recordedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(luca(), 'homes/maria'), 'checkInClip', deleteField()));
+  });
+
+  test('resolving a new alert straight away also marks it seen', async () => {
+    await assertSucceeds(updateDoc(doc(luca(), 'homes/maria/alerts/a1'), {
+      status: 'resolved', answeredBy: LUCA, seenAt: serverTimestamp(), resolvedAt: serverTimestamp(),
+    }));
+  });
+});
 
 describe('homes', () => {
   test('a family member can read their home', async () => {
@@ -204,6 +228,12 @@ describe('events (the timeline)', () => {
     await assertFails(setDoc(doc(luca(), 'homes/maria/events/p1'), phoneEvent({ transcript: 'x' })));
   });
 
+  test('only the 5 room ids are accepted (a "/" would break the checks)', async () => {
+    await assertFails(setDoc(doc(luca(), 'homes/maria/events/p1'), phoneEvent({ room: 'garage' })));
+    await assertFails(setDoc(doc(luca(), 'homes/maria/events/p1'), phoneEvent({ room: 'kitchen/x' })));
+    await assertSucceeds(setDoc(doc(luca(), 'homes/maria/events/p1'), phoneEvent({ room: 'living_room' })));
+  });
+
   test('a stranger cannot add events', async () => {
     await assertFails(setDoc(doc(eve(), 'homes/maria/events/p1'), phoneEvent()));
   });
@@ -267,6 +297,10 @@ describe('alerts', () => {
     await assertFails(setDoc(doc(luca(), 'homes/maria/alerts/p1'), phoneAlert({ type: 'help_word' })));
   });
 
+  test('a phone alert needs a real room id', async () => {
+    await assertFails(setDoc(doc(luca(), 'homes/maria/alerts/p1'), phoneAlert({ room: 'attic' })));
+  });
+
   test('a new alert must start as "sent"', async () => {
     await assertFails(setDoc(doc(luca(), 'homes/maria/alerts/p1'), phoneAlert({ status: 'resolved' })));
   });
@@ -296,6 +330,20 @@ describe('devices', () => {
     await assertFails(setDoc(doc(luca(), 'homes/maria/devices/hub'), beat()));
   });
 
+  test('an app cannot create a hub document, even dressed as a listener (D39)', async () => {
+    // Before D39 there may be no devices/hub yet; an app must not be able to take the name.
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await deleteDoc(doc(ctx.firestore(), 'homes/maria/devices/hub'));
+    });
+    await assertFails(setDoc(doc(luca(), 'homes/maria/devices/hub'), beat()));
+    await assertFails(setDoc(doc(luca(), 'homes/maria/devices/laptop-hub'), beat()));
+  });
+
+  test("a listener's id must match its room", async () => {
+    await assertFails(setDoc(doc(luca(), 'homes/maria/devices/listener-bathroom'), beat()));
+    await assertFails(setDoc(doc(luca(), 'homes/maria/devices/listener-garage'), { ...beat(), room: 'garage' }));
+  });
+
   test('a stranger cannot write heartbeats', async () => {
     await assertFails(setDoc(doc(eve(), 'homes/maria/devices/listener-kitchen'), beat()));
   });
@@ -316,6 +364,17 @@ describe('users', () => {
     const db = as(LUCA, 'luca-uid');
     await assertSucceeds(setDoc(doc(db, 'users/luca-uid'), { email: LUCA, fcmTokens: ['t1'] }));
     await assertSucceeds(getDoc(doc(db, 'users/luca-uid')));
+  });
+
+  test('the family app registers and removes phones by installation id (D48)', async () => {
+    const db = as(LUCA, 'luca-uid');
+    await assertSucceeds(setDoc(doc(db, 'users/luca-uid'),
+      { email: LUCA, displayName: 'Luca', homes: arrayUnion('maria') }, { merge: true }));
+    await assertSucceeds(setDoc(doc(db, 'users/luca-uid'),
+      { fcmInstallationIds: arrayUnion('fid-1') }, { merge: true }));
+    await assertSucceeds(updateDoc(doc(db, 'users/luca-uid'), 'fcmInstallationIds', arrayRemove('fid-1')));
+    await assertFails(setDoc(doc(as(EVE, 'eve-uid'), 'users/luca-uid'),
+      { fcmInstallationIds: arrayUnion('eve-phone') }, { merge: true }));
   });
 
   test("I cannot read someone else's user document", async () => {

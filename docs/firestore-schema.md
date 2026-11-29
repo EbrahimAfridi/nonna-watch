@@ -42,12 +42,12 @@ One document per person being looked after. `homeId` is short and readable, for 
 | `languages` | array of string | `["it", "en"]` | Whisper runs once per language (D5). |
 | `helpWords` | map lang → array of string | `{"it": ["aiuto", "aiutami"], "hi": ["बचाओ", "بچاؤ", "bachao"]}` | Defaults are exactly D24. Hindi and Urdu share one list in both scripts. Matching is whole words, ignoring case and punctuation. |
 | `fineWords` | map lang → array of string | `{"it": ["sto bene", "bene"], "en": ["fine", "okay"]}` | Answers to the voice check that mean "no alert". Defaults are exactly D27; any negation still means not fine. |
-| `familyContacts` | array of map | `[{"name": "Luca", "phone": "+39...", "role": "son"}]` | Used by the call buttons in the FCM notification. `role` is free text. |
+| `familyContacts` | array of map | `[{"name": "Maria", "phone": "+39...", "role": "self"}, {"name": "Luca", "phone": "+39...", "role": "son"}]` | The call buttons in the push notification (D49). Two roles have a meaning: `self` is the older person's own phone ("Call Maria", named after the home) and `neighbour` / `neighbor` the neighbour (the first one gives "Call {name}"); case and spaces are ignored. Any other role is free text and gets no button. A contact without a number is skipped; "Call 112" is always there (three buttons at most). |
 | `memberEmails` | array of string | `["luca@gmail.com"]` | **Who may see this home.** Security rules use this field. Lowercase. |
 | `telegramChatId` | string | `"-1001234567890"` | The family group. The bot token is a secret and is **not** stored here. |
 | `mode` | string | `"normal"` | `normal` / `visitor` / `away`. In `away` mode the routine and silence checks are off; in `visitor` mode they are relaxed. |
 | `settings` | map | see below | Every threshold is a setting (requirements: "Every time and threshold is a setting"). |
-| `checkInClip` | map, optional | `{"lang": "it", "mime": "audio/mp4", "base64": "..."}` or `{"storagePath": "..."}` | The recorded "Are you okay?" message. Base64 under Path B (keep it under ~700 KB); a Cloud Storage path under Path A. |
+| `checkInClip` | map, optional | `{"lang": "it", "mime": "audio/mp4", "base64": "...", "recordedAt": <server timestamp>}` | The family's own recording of the "Are you okay?" question, in the home's first language. Base64 under Path B; the app caps the audio at the contract's 200 KB (about 270 KB as base64, well inside Firestore's 1 MB per document). `recordedAt` is set by the server at every save (D49); the hub uses it as `checkin_clip`'s `clip_id` (e.g. its Unix ms as a string), so a new recording gets a new id. No `checkInClip`: `clip_id` null, and the phone speaks the question itself. |
 
 ### `settings` map (defaults in brackets)
 
@@ -67,7 +67,9 @@ One document per person being looked after. `homeId` is short and readable, for 
 ## `homes/{homeId}/devices/{deviceId}`
 
 One document per listener phone, plus one for the hub itself (so the cloud can notice the hub going silent).
-`deviceId` is chosen by the device: for example `listener-kitchen-cmf` or `hub`.
+`deviceId` is `listener-{room}` for a listener (one per room, D37), and the hub's `HUB_ID` for a hub
+(`hub` by default, D39), so a laptop hub and a Cloud Run hub each have their own. The cloud watches every
+document with `kind == "hub"`.
 
 | Field | Type | Example | Notes |
 |---|---|---|---|
@@ -156,9 +158,9 @@ One document per signed-in family member, written by the family app itself.
 
 | Field | Type | Notes |
 |---|---|---|
-| `email` | string | Lowercase. |
+| `email` | string | The signed-in Google email. The push sender matches it against `homes/{id}.memberEmails` (lowercase). |
 | `displayName` | string | |
-| `fcmTokens` | array of string | FCM registration tokens of this person's phones. Alerts are pushed to them. |
+| `fcmInstallationIds` | array of string | Firebase installation ids of this person's phones (D48), added when FCM registers a phone and removed at sign-out. Replaces the earlier `fcmTokens`. The sender pushes with `fid` (firebase-admin 7.5 or newer) and removes ids that fail as unregistered. The push itself is described in android/README.md, "The push message". |
 | `homes` | array of string | Home ids, for convenience. Access is still decided by `homes/{id}.memberEmails`. |
 
 ## Security rules, in plain words
@@ -170,6 +172,9 @@ One document per signed-in family member, written by the family app itself.
 4. Members can **only move alerts forward**: change `status`, `answeredBy`, `seenAt`, `resolvedAt`. They
    cannot edit the message or invent an alert, except phone-only mode, which may create events and
    the alerts YAMNet alone can detect (`scream`, `distress`, `thud`, `glass`, `smoke_alarm`) with `source == "phone"`.
-5. Routines are read-only for everyone except the service account.
-6. `users/{uid}` is readable and writable only by that same user.
-7. Everything else is denied.
+5. What an app writes must use one of the five room ids (`kitchen`, `bathroom`, `bedroom`, `living_room`,
+   `hallway`, D22); a phone-only listener writes only its own `devices/listener-{room}`, so an app can never
+   create or overwrite a hub's document.
+6. Routines are read-only for everyone except the service account.
+7. `users/{uid}` is readable and writable only by that same user.
+8. Everything else is denied.

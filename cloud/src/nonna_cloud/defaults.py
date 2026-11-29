@@ -18,7 +18,7 @@ DEFAULT_SETTINGS = {
 # Help words per language: exactly decision D24 (the hub's hub/nonna_hub/help_words.py).
 # Hindi and Urdu share one list with Devanagari, Urdu and Latin spellings, because Whisper may write
 # either script for either language.
-_HI_UR = ["बचाओ", "بچاؤ", "بچاو", "bachao", "मदद", "مدد", "madad"]
+_HI_UR = ["बचाओ", "بچاؤ", "بچاو", "bachao", "मदद", "مدد", "madad", "madat"]
 HELP_WORDS = {
     "it": ["aiuto", "aiutami", "aiutatemi", "soccorso"],
     "en": ["help"],
@@ -51,6 +51,7 @@ def demo_home(member_emails: list[str], telegram_chat_id: str = "") -> dict:
         "helpWords": HELP_WORDS,
         "fineWords": FINE_WORDS,
         "familyContacts": [
+            {"name": "Maria", "phone": "+39 000 000 0002", "role": "self"},       # "Call Maria" (D49)
             {"name": "Luca", "phone": "+39 000 000 0000", "role": "son"},
             {"name": "Neighbour", "phone": "+39 000 000 0001", "role": "neighbour"},
         ],
