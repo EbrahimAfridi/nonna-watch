@@ -150,6 +150,12 @@ class HomeViewModel(
     companion object {
         const val ALERTS_SHOWN = 50
         private const val STOP_AFTER_MS = 5_000L
+
+        /**
+         * Which HomeViewModel the screen asks for: one per home and person. Its email signs Seen
+         * and Resolved, so whoever signs in next on this phone must not get the last person's.
+         */
+        fun key(homeId: String, email: String) = "home-$homeId/$email"
     }
 }
 

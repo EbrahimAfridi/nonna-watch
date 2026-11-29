@@ -1,5 +1,9 @@
 package app.nonnawatch.family
 
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import app.nonnawatch.family.data.Alert
 import app.nonnawatch.family.data.DataProblem
 import app.nonnawatch.family.data.Home
@@ -20,6 +24,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Before
 import org.junit.Test
 
@@ -41,13 +46,13 @@ class HomeViewModelTest {
         TimelineEvent(id, room, sound, category = "water", startMs = startMs, endMs = startMs + seconds * 1_000)
 
     /** The ViewModel, with the phone in London (UTC) so the home's own zone visibly wins. */
-    private fun TestScope.viewModel(): HomeViewModel {
+    private fun TestScope.viewModel(email: String = "luca@example.com"): HomeViewModel {
         val viewModel = HomeViewModel(
             "maria",
             repository,
             clock = { start + testScheduler.currentTime },
             phoneZone = ZoneOffset.UTC,
-            email = "luca@example.com",
+            email = email,
         )
         // The screen collects the state; the lists only load while someone looks.
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
@@ -267,6 +272,27 @@ class HomeViewModelTest {
             viewModel.state.value.alertProblem,
         )
         assertEquals(emptySet<String>(), viewModel.state.value.marking)
+    }
+
+    @Test
+    fun someoneElseSigningInOnThisPhoneMarksAlertsAsThemselves() = runTest {
+        repository.homeDoc.emit(home())
+        repository.alerts.value = listOf(alert("a", "sent"))
+        // The activity keeps its ViewModels through a sign-out; the screen asks for the home's by key.
+        val store = ViewModelStore()
+        fun homeFor(email: String): HomeViewModel =
+            ViewModelProvider(store, viewModelFactory { initializer { viewModel(email) } })[
+                HomeViewModel.key("maria", email), HomeViewModel::class,
+            ]
+
+        val lucas = homeFor("luca@example.com") // Luca signs out, then Giulia signs in
+        val giulias = homeFor("giulia@example.com")
+        runCurrent()
+        giulias.markSeen("a")
+        runCurrent()
+
+        assertNotSame(lucas, giulias)
+        assertEquals(listOf(listOf("a", "sent", "seen", "giulia@example.com")), repository.marked)
     }
 
     @Test

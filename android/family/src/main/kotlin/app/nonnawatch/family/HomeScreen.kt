@@ -58,8 +58,9 @@ fun HomeScreen(
 ) {
     val homeId = screen.home.id
     val appContext = LocalContext.current.applicationContext
-    // One ViewModel per home, so switching homes starts their lists over.
-    val home: HomeViewModel = viewModel(key = "home-$homeId") {
+    // One ViewModel per home and person, so switching homes starts their lists over and someone
+    // else signing in on this phone marks alerts as themselves.
+    val home: HomeViewModel = viewModel(key = HomeViewModel.key(homeId, screen.email)) {
         HomeViewModel(homeId, repository, email = screen.email)
     }
     val settings: SettingsViewModel = viewModel(key = "settings-$homeId") { SettingsViewModel(homeId, repository) }
