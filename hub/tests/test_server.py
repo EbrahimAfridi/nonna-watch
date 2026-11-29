@@ -238,6 +238,45 @@ def test_a_room_runs_one_voice_check_at_a_time(client, monkeypatch):
     assert while_running == 409
 
 
+def test_speech_after_a_pause_keeps_its_own_capture_time(classifier):
+    db = FakeFirestore()
+    sync = CloudSync(db, "maria")
+    start = now_ms() - 60_000
+    with hub_hearing(classifier, ScriptedWhisper("Aiuto!"), [], sync=sync) as client, phone(client) as websocket:
+        stream(websocket, start, [0, 0])
+        # Paused for 30 s: seq goes on from 2, but the capture time jumps ahead.
+        stream(websocket, start + 30_000, [0.5, 0, 0], first_seq=2)
+    sync.flush(10)
+
+    [path] = [path for path, _, merge in db.writes if "/alerts/help_word_" in path and not merge]
+    assert int(path.rsplit("_", 1)[1]) >= start + 32_000  # not start + 2 s, counted on from before the pause
+
+
+def test_a_check_the_family_asked_for_reports_its_answer(classifier, monkeypatch):
+    monkeypatch.setattr(server, "ANSWER_WAIT_S", 0.5)
+    sent = []
+    start = now_ms()
+    with hub_hearing(classifier, ScriptedWhisper("Sto bene"), sent) as client, phone(client) as websocket:
+        client.post("/ask", params={"room": "kitchen"}, headers=AUTH)
+        played(websocket, websocket.receive_json(), start, ended_after_s=0)
+        stream(websocket, start, [0.5, 0], first_seq=1)
+        eventually(lambda: sent)
+
+    assert sent == [sent[0]] and 'in the kitchen at' in sent[0] and 'was answered "sto bene"' in sent[0]
+
+
+def test_a_check_the_family_asked_for_reports_no_answer(classifier, monkeypatch):
+    monkeypatch.setattr(server, "ANSWER_WAIT_S", 0.2)
+    sent = []
+    start = now_ms()
+    with hub_hearing(classifier, ScriptedWhisper(), sent) as client, phone(client) as websocket:
+        client.post("/ask", params={"room": "kitchen"}, headers=AUTH)
+        played(websocket, websocket.receive_json(), start, ended_after_s=0)
+        eventually(lambda: sent)
+
+    assert sent[0].startswith("Nonna Watch: No answer to the check-in question in the kitchen at")
+
+
 def test_ask_refuses_a_paused_room(client):
     with phone(client) as websocket:
         pause(websocket)
@@ -469,6 +508,17 @@ def test_a_silent_home_with_no_phone_to_ask_is_reported_at_once(classifier, monk
         eventually(lambda: sent)
 
     assert checker.reported == [("long_silence", "", None)]
+
+
+def test_a_routine_alert_another_checker_already_stored_is_not_sent_again(classifier, monkeypatch):
+    monkeypatch.setattr(server, "ROUTINE_EVERY_S", 0.05)
+    checker = FakeChecker(routine_finding("long_silence", ""), stored_elsewhere=True)
+    sent = []
+    with hub_hearing(classifier, ScriptedWhisper(), sent, checker=checker):
+        eventually(lambda: checker.reported)
+        time.sleep(0.2)  # time enough for a Telegram message to go out, if it were sent
+
+    assert sent == []
 
 
 def test_a_routine_finding_in_a_paused_room_is_neither_asked_nor_reported(classifier, monkeypatch, capsys):

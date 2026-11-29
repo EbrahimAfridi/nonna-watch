@@ -84,11 +84,15 @@ class FakeReference:
 
 class FakeChecker:
     """Stand-in for nonna_cloud's Checker: finds the same findings on every run, like the real one
-    until their alert is stored, and records what is reported."""
+    until their alert is stored, and records what is reported.
 
-    def __init__(self, *findings, store_fails=False):
+    `stored_elsewhere`: each alert already exists, as when another checker reported it first.
+    """
+
+    def __init__(self, *findings, store_fails=False, stored_elsewhere=False):
         self.findings = list(findings)
         self.store_fails = store_fails
+        self.stored_elsewhere = stored_elsewhere
         self.reported = []
 
     def run(self):
@@ -99,6 +103,7 @@ class FakeChecker:
             raise ConnectionError("Firestore unreachable")
         self.reported.append((finding.type, finding.room, voice_result))
         self.findings.remove(finding)
+        return None if self.stored_elsewhere else {"type": finding.type, "message": finding.message}
 
 
 class HearsEverywhere:

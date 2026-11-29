@@ -55,6 +55,21 @@ class Alert:
         return f"Nonna Watch: {text}"
 
 
+CHECK_RESULTS = {
+    "fine": 'The check-in question in the {room} at {time} was answered "{answer}".',
+    "no_answer": "No answer to the check-in question in the {room} at {time}.",
+    "not_played": "The {room} listener could not ask the check-in question at {time}.",
+}
+
+
+def check_result_message(room: str, asked_ms: int, outcome: str, answer: str) -> str | None:
+    """The result of a check the family asked for (POST /ask). None for a help word, which alerts by itself."""
+    if outcome not in CHECK_RESULTS:
+        return None
+    where = room.replace("_", " ")
+    return "Nonna Watch: " + CHECK_RESULTS[outcome].format(room=where, time=local_time(asked_ms), answer=answer)
+
+
 def follow_up_message(alert: Alert, room: str, answer: str) -> str:
     """After an alert that went out at once: the reassuring answer to the voice check."""
     where = room.replace("_", " ")

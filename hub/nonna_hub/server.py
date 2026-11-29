@@ -41,7 +41,7 @@ from nonna_hub.protocol import (
     parse_message,
 )
 from nonna_hub.cloud_sync import CloudSync, listener_id, timestamp
-from nonna_hub.rules import CHECK_AFTER, CHECK_FIRST, Alert, RoomRules, follow_up_message
+from nonna_hub.rules import CHECK_AFTER, CHECK_FIRST, Alert, RoomRules, check_result_message, follow_up_message
 from nonna_hub.sound import HOP_SAMPLES, SoundClassifier
 from nonna_hub.speech import SpeechListener, Transcriber, Utterance
 from nonna_hub.telegram import Telegram, TelegramError
@@ -55,6 +55,8 @@ from nonna_hub.voice_check import (
 )
 
 HELLO_TIMEOUT_S = 10
+FRAME_MS = 1_000  # each frame holds one second of audio (docs/api-contract.md)
+GAP_MS = 1_000  # a frame captured this much later than the audio before it ended: audio is missing
 OFFLINE_AFTER_MS = 5 * 60_000  # CONTEXT.md section 4: no heartbeat from a listener for 5 min
 HEARTBEAT_MS = 5 * 60_000  # the hub's Firestore heartbeats, which the cloud and the family app read
 WATCH_EVERY_S = 30
@@ -76,6 +78,7 @@ class Listener:
     voice_check: VoiceCheck | None = None  # at most one check per room at a time
     connected_since_ms: int = field(default_factory=now_ms)
     next_seq: int = 0
+    next_capture_ms: int | None = None  # when the next frame's audio should start, if the audio is unbroken
     last_frame_ms: int | None = None
     frames_received: int = 0
     frames_missing: int = 0
@@ -259,12 +262,18 @@ class Hub:
             await send_error(listener.websocket, "bad_frame", message)
             return
         capture_ms, seq, samples = parse_frame(frame)
-        if seq != listener.next_seq:
-            # Frames were skipped, so the audio is no longer continuous: start the windows afresh.
+        skipped = seq != listener.next_seq
+        # After a pause seq simply goes on, but the capture time jumps ahead by the length of the pause.
+        resumed = listener.next_capture_ms is not None and capture_ms - listener.next_capture_ms > GAP_MS
+        if skipped or resumed:
+            # The audio is broken here. Write down speech cut off by the gap, then start afresh, so that
+            # times after the gap are not counted on from audio before it.
             listener.frames_missing += max(0, seq - listener.next_seq)
             listener.slicer = self._new_slicer()
-            listener.speech.reset()
+            for said in await asyncio.to_thread(listener.speech.flush):
+                await self._on_speech(listener, said)
         listener.next_seq = seq + 1
+        listener.next_capture_ms = capture_ms + FRAME_MS
         listener.frames_received += 1
         listener.last_frame_ms = now_ms()
 
@@ -331,7 +340,11 @@ class Hub:
             listener.rules.reassured(check.alert.kind)
 
         if check.alert is None:
-            return  # asked for through POST /ask: the line above is the whole result
+            if check.reason == "manual":  # asked for through POST /ask, such as the family's /ask in Telegram
+                result = check_result_message(listener.room, check.sent_ms, outcome, detail)
+                if result:
+                    self._deliver_later(listener.room, check.sent_ms, result)
+            return  # a routine check: _on_finding decides what to report
         if not check.alert_sent:
             if outcome != "fine":
                 self._raise_alert(listener, replace(check.alert, check_outcome=outcome), detected=check.detected)
@@ -384,11 +397,14 @@ class Hub:
         at_ms = int(finding.time.timestamp() * 1000)
         after_check = f" after the check: {voice_result}" if voice_result else ""
         print(f"{place:<12} {clock(at_ms)}   ALERT        {finding.type}{after_check}")
-        self._deliver_later(place, at_ms, finding.message)  # the family hears it even if Firestore is down
         try:
-            await asyncio.to_thread(self._checker.report, finding, voice_result)
-        except Exception as error:
+            # Stored before it is sent: None means another checker, such as B's command, reported it first.
+            if await asyncio.to_thread(self._checker.report, finding, voice_result) is None:
+                print(f"{place:<12} {clock(at_ms)}   NOT SENT     {finding.alert_id}: already reported elsewhere")
+                return
+        except Exception as error:  # sent all the same: the family must hear it even when Firestore is down
             print(f"{place:<12} {clock(at_ms)}   NOT STORED   {finding.alert_id}: {error}")
+        self._deliver_later(place, at_ms, finding.message)
 
     async def _ask_about(self, finding: Finding) -> str | None:
         """Ask in the finding's room, or in every room when the whole home is silent. Help anywhere wins.
