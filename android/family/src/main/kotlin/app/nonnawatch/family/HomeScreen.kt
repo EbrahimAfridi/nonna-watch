@@ -39,6 +39,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.nonnawatch.family.data.FamilyRepository
+import app.nonnawatch.family.data.TimelineDao
 
 private val TABS = listOf("Today", "Alerts", "Settings")
 private const val ALERTS_TAB = 1
@@ -52,15 +53,17 @@ private const val ALERTS_TAB = 1
 fun HomeScreen(
     screen: FamilyUiState.InHome,
     repository: FamilyRepository,
+    cache: TimelineDao,
     alertsRequest: Int,
     onChangeHome: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     val homeId = screen.home.id
     val appContext = LocalContext.current.applicationContext
-    // One ViewModel per home, so switching homes starts their lists over.
-    val home: HomeViewModel = viewModel(key = "home-$homeId") {
-        HomeViewModel(homeId, repository, email = screen.email)
+    // One ViewModel per home and person, so switching homes starts their lists over and someone
+    // else signing in on this phone marks alerts as themselves.
+    val home: HomeViewModel = viewModel(key = HomeViewModel.key(homeId, screen.email)) {
+        HomeViewModel(homeId, repository, cache, email = screen.email)
     }
     val settings: SettingsViewModel = viewModel(key = "settings-$homeId") { SettingsViewModel(homeId, repository) }
     val clip: ClipViewModel = viewModel(key = "clip-$homeId") {
@@ -115,19 +118,46 @@ private fun askForNotifications(): Boolean {
     return on
 }
 
+/** How current the day is, then the chart (A9), then each sound, the newest first. */
 @Composable
-private fun TodayTab(today: Section<List<EventRow>>) {
-    SectionList(
-        section = today,
-        loading = "Loading today's sounds…",
-        empty = "No sounds yet today. A sound shows here about a second after the hub hears it.",
-    ) { events ->
-        items(events, key = { it.id }) { event ->
-            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Text(event.title, style = MaterialTheme.typography.bodyLarge)
-                Text(event.detail, style = MaterialTheme.typography.bodySmall)
+private fun TodayTab(today: Section<TodayView>) {
+    val padding = Modifier.padding(16.dp)
+    when (today) {
+        Section.Loading -> Text("Loading today's sounds…", padding)
+        is Section.Failed -> Text("Could not load: ${today.problem}", padding, color = MaterialTheme.colorScheme.error)
+        is Section.Ready -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            val view = today.items
+            view.note?.let { note ->
+                item(key = "note") {
+                    Text(
+                        note,
+                        Modifier.padding(top = 12.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (view.noteIsProblem) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
             }
-            HorizontalDivider()
+            if (view.rows.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        "No sounds yet today. A sound shows here about a second after the hub hears it.",
+                        Modifier.padding(vertical = 16.dp),
+                    )
+                }
+            } else {
+                item(key = "chart") { TimelineChart(view.chart, Modifier.padding(vertical = 12.dp)) }
+                items(view.rows, key = { it.id }) { event ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        Text(event.title, style = MaterialTheme.typography.bodyLarge)
+                        Text(event.detail, style = MaterialTheme.typography.bodySmall)
+                    }
+                    HorizontalDivider()
+                }
+            }
         }
     }
 }

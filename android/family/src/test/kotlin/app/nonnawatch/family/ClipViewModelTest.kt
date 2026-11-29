@@ -139,6 +139,21 @@ class ClipViewModelTest {
     }
 
     @Test
+    fun theLimitIsTheContracts200KB() = runTest {
+        val viewModel = viewModel()
+
+        recorder.recording = ByteArray(200_000)
+        recordFor(viewModel, seconds = 5)
+        assertEquals(200_000, (viewModel.stage as ClipStage.Review).audio.size) // exactly 200 KB: kept
+
+        viewModel.discard()
+        recorder.recording = ByteArray(200_001)
+        recordFor(viewModel, seconds = 5)
+        assertEquals(ClipStage.Idle, viewModel.stage) // one byte more: refused
+        assertEquals("Too long to save; record it again, shorter.", viewModel.notice)
+    }
+
+    @Test
     fun aRefusedSaveKeepsTheRecording() = runTest {
         val viewModel = viewModel()
         recordFor(viewModel, seconds = 2)

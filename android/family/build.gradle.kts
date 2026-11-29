@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     // Reads google-services.json (this folder, never committed, D34) while the app builds.
     alias(libs.plugins.google.services)
+    alias(libs.plugins.ksp) // Room's code generator
 }
 
 android {
@@ -45,6 +46,10 @@ dependencies {
     implementation(libs.firebase.firestore)
     // Push notifications for new alerts (A8).
     implementation(libs.firebase.messaging)
+    // This phone's copy of today's timeline, for viewing without internet (A9): the form's
+    // "Local DB (Room)", the same Room as the listener's buffer.
+    implementation(libs.androidx.room.runtime)
+    ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

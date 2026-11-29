@@ -4,7 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.nonnawatch.family.data.Alert
 import app.nonnawatch.family.data.FamilyRepository
+import app.nonnawatch.family.data.Freshness
+import app.nonnawatch.family.data.SavedDay
+import app.nonnawatch.family.data.TimelineDao
 import app.nonnawatch.family.data.TimelineEvent
+import app.nonnawatch.family.data.TodayTimeline
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,6 +41,17 @@ sealed interface Section<out T> {
 /** One sound on today's timeline: "Water tap, faucet" over "Kitchen · 08:12 · 2 min". */
 data class EventRow(val id: String, val title: String, val detail: String)
 
+/** The Today tab: the day as a chart and as a list, and how current they are (A9). */
+data class TodayView(
+    val chart: DayChart,
+    /** The newest first. */
+    val rows: List<EventRow>,
+    /** "Offline · last updated 14:02"; null while the timeline is live. */
+    val note: String? = null,
+    /** The note says something is wrong, not just offline. */
+    val noteIsProblem: Boolean = false,
+)
+
 /** One alert, with everything the list shows for it. */
 data class AlertRow(
     val id: String,
@@ -56,7 +71,7 @@ data class AlertRow(
 )
 
 data class HomeUiState(
-    val today: Section<List<EventRow>> = Section.Loading,
+    val today: Section<TodayView> = Section.Loading,
     val alerts: Section<List<AlertRow>> = Section.Loading,
     /** Alerts being marked right now; their buttons wait. */
     val marking: Set<String> = emptySet(),
@@ -71,7 +86,8 @@ private data class Marking(val ids: Set<String> = emptySet(), val problem: Strin
  * Today's timeline and the alerts of one home, live from Firestore (snapshots as Flow).
  *
  * "Today" is the home's day ([phoneZone] only if the home has no time zone): at the home's
- * midnight the timeline starts over by itself. The newest event is on top.
+ * midnight the timeline starts over by itself. The newest event is on top. The timeline comes
+ * through this phone's copy in Room ([cache], A9), so it also shows without internet.
  *
  * An alert can be marked Seen or Resolved (A8), signed with [email], so the family knows someone
  * is on it. The security rules let it move only forward.
@@ -80,11 +96,13 @@ private data class Marking(val ids: Set<String> = emptySet(), val problem: Strin
 class HomeViewModel(
     private val homeId: String,
     private val repository: FamilyRepository,
+    cache: TimelineDao,
     private val clock: () -> Long = System::currentTimeMillis,
     private val phoneZone: ZoneId = ZoneId.systemDefault(),
     private val email: String = "",
 ) : ViewModel() {
 
+    private val timeline = TodayTimeline(repository, cache, clock)
     private val marking = MutableStateFlow(Marking())
 
     /** The alerts as last read, for their current status when one is marked. */
@@ -98,10 +116,11 @@ class HomeViewModel(
         .distinctUntilChanged()
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), replay = 1)
 
-    private val today: Flow<Section<List<EventRow>>> = zone
+    // The chart's "now" line moves on once a minute.
+    private val today: Flow<Section<TodayView>> = zone
         .flatMapLatest { zone ->
             daysIn(zone).flatMapLatest { midnight ->
-                repository.eventsSince(homeId, midnight).map { events -> ready(eventRows(events, zone)) }
+                timeline.today(homeId, midnight).combine(minutes()) { day, nowMs -> todaySection(day, zone, nowMs) }
             }
         }
         .catch { emit(Section.Failed(it.message ?: "today's sounds could not be read")) }
@@ -147,14 +166,55 @@ class HomeViewModel(
         }
     }
 
+    /** The time now, then again at the start of each minute. */
+    private fun minutes(): Flow<Long> = flow {
+        while (true) {
+            val now = clock()
+            emit(now)
+            delay(MINUTE_MS - now % MINUTE_MS)
+        }
+    }
+
     companion object {
         const val ALERTS_SHOWN = 50
         private const val STOP_AFTER_MS = 5_000L
+        private const val MINUTE_MS = 60_000L
+
+        /**
+         * Which HomeViewModel the screen asks for: one per home and person. Its email signs Seen
+         * and Resolved, so whoever signs in next on this phone must not get the last person's.
+         */
+        fun key(homeId: String, email: String) = "home-$homeId/$email"
     }
 }
 
 /** As the wider type, so a later Failed fits in the same flow. */
 private fun <T> ready(items: T): Section<T> = Section.Ready(items)
+
+/**
+ * The Today tab for [day] ([TodayTimeline]'s answer). Without a copy on the phone, a refusal is
+ * shown instead of the day; with one, the copy stays and a line says why it does not change.
+ */
+internal fun todaySection(day: SavedDay?, zone: ZoneId, nowMs: Long): Section<TodayView> {
+    if (day == null) return Section.Loading
+    val freshness = day.freshness
+    if (freshness is Freshness.Stopped && day.savedAtMs == null) return Section.Failed(freshness.problem)
+    val since = day.savedAtMs?.let { "last updated ${clockTime(it, zone)}" }
+    val note = when (freshness) {
+        // Starting: the server usually answers within a second, so nothing flashes up meanwhile.
+        Freshness.Starting, Freshness.Live -> null
+        Freshness.Offline -> "Offline · ${since ?: "nothing saved on this phone yet today"}"
+        is Freshness.Stopped -> "Not updating: ${freshness.problem} · $since"
+    }
+    return ready(
+        TodayView(
+            chart = dayChart(day.events, day.dayStartMs, zone, nowMs),
+            rows = eventRows(day.events, zone),
+            note = note,
+            noteIsProblem = freshness is Freshness.Stopped,
+        ),
+    )
+}
 
 internal fun eventRows(events: List<TimelineEvent>, zone: ZoneId): List<EventRow> =
     events.asReversed().map { event ->

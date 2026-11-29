@@ -3,6 +3,7 @@ package app.nonnawatch.family.data
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
@@ -22,8 +23,11 @@ interface FamilyRepository {
     /** The home, or null when it does not exist. */
     fun home(homeId: String): Flow<Home?>
 
-    /** The events that started at [startMs] or later, the oldest first. */
-    fun eventsSince(homeId: String, startMs: Long): Flow<List<TimelineEvent>>
+    /**
+     * The events that started at [startMs] or later, the oldest first; it emits again when the
+     * phone goes offline or comes back (see [EventsSnapshot.fromServer]).
+     */
+    fun eventsSince(homeId: String, startMs: Long): Flow<EventsSnapshot>
 
     /** The newest [limit] alerts, the newest first. */
     fun latestAlerts(homeId: String, limit: Int): Flow<List<Alert>>
@@ -59,12 +63,19 @@ class FirestoreFamilyRepository(
             .explained()
 
     // `start >= midnight ordered by start` needs no extra index (docs/firestore-schema.md).
-    override fun eventsSince(homeId: String, startMs: Long): Flow<List<TimelineEvent>> =
+    // MetadataChanges.INCLUDE: also an answer when only "from the server or not" changes, so the
+    // app notices going offline. These answers cost no reads.
+    override fun eventsSince(homeId: String, startMs: Long): Flow<EventsSnapshot> =
         db.collection("homes").document(homeId).collection("events")
             .whereGreaterThanOrEqualTo("start", timestampOf(startMs))
             .orderBy("start")
-            .snapshots()
-            .map { snapshot -> snapshot.documents.mapNotNull { eventFrom(it.id, it.data.orEmpty()) } }
+            .snapshots(MetadataChanges.INCLUDE)
+            .map { snapshot ->
+                EventsSnapshot(
+                    events = snapshot.documents.mapNotNull { eventFrom(it.id, it.data.orEmpty()) },
+                    fromServer = !snapshot.metadata.isFromCache,
+                )
+            }
             .explained()
 
     override fun latestAlerts(homeId: String, limit: Int): Flow<List<Alert>> =

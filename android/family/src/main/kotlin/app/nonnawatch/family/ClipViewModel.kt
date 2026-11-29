@@ -220,8 +220,8 @@ class ClipViewModel(
     companion object {
         const val MAX_SECONDS = 10
 
-        /** About 40 KB for 10 s; well under the schema's ~700 KB of base64 even with a margin. */
-        const val MAX_BYTES = 500_000
+        /** docs/api-contract.md: `checkin_clip` clips are at most about 200 KB. 10 s is about 40 KB. */
+        const val MAX_BYTES = 200_000
 
         /** AAC in an MP4 file, as the contract's `checkin_clip` example. */
         const val MIME = "audio/mp4"

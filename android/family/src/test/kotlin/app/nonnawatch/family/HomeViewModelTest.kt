@@ -1,9 +1,15 @@
 package app.nonnawatch.family
 
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import app.nonnawatch.family.data.Alert
+import app.nonnawatch.family.data.CachedDayRow
 import app.nonnawatch.family.data.DataProblem
 import app.nonnawatch.family.data.Home
 import app.nonnawatch.family.data.TimelineEvent
+import app.nonnawatch.family.data.cachedRow
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -20,6 +26,10 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -27,6 +37,7 @@ import org.junit.Test
 class HomeViewModelTest {
     private val rome: ZoneId = ZoneId.of("Europe/Rome")
     private val repository = FakeRepository()
+    private val cache = FakeTimelineDao()
 
     /** 14:30 in Rome on 29 November 2026, plus however long the test has waited. */
     private val start = romeTime(2026, 11, 29, 14, 30)
@@ -41,18 +52,22 @@ class HomeViewModelTest {
         TimelineEvent(id, room, sound, category = "water", startMs = startMs, endMs = startMs + seconds * 1_000)
 
     /** The ViewModel, with the phone in London (UTC) so the home's own zone visibly wins. */
-    private fun TestScope.viewModel(): HomeViewModel {
+    private fun TestScope.viewModel(email: String = "luca@example.com"): HomeViewModel {
         val viewModel = HomeViewModel(
             "maria",
             repository,
+            cache,
             clock = { start + testScheduler.currentTime },
             phoneZone = ZoneOffset.UTC,
-            email = "luca@example.com",
+            email = email,
         )
         // The screen collects the state; the lists only load while someone looks.
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
         return viewModel
     }
+
+    /** The Today tab, once it has something to show. */
+    private fun HomeViewModel.todayView(): TodayView = (state.value.today as Section.Ready).items
 
     @Before
     fun useTestMainThread() {
@@ -77,14 +92,14 @@ class HomeViewModelTest {
 
         assertEquals(listOf(romeTime(2026, 11, 29, 0, 0)), repository.eventsAskedSince) // Rome's midnight
         assertEquals(
-            Section.Ready(
-                listOf(
-                    EventRow("b", "Toilet flush", "Bathroom · 13:00 · 12 s"),
-                    EventRow("a", "Water tap, faucet", "Kitchen · 08:12 · 2 min"),
-                ),
+            listOf(
+                EventRow("b", "Toilet flush", "Bathroom · 13:00 · 12 s"),
+                EventRow("a", "Water tap, faucet", "Kitchen · 08:12 · 2 min"),
             ),
-            viewModel.state.value.today,
+            viewModel.todayView().rows,
         )
+        assertEquals(listOf("Kitchen", "Bathroom"), viewModel.todayView().chart.rows.map { it.label })
+        assertNull(viewModel.todayView().note) // live
     }
 
     @Test
@@ -92,12 +107,12 @@ class HomeViewModelTest {
         repository.homeDoc.emit(home())
         val viewModel = viewModel()
         runCurrent()
-        assertEquals(Section.Ready(emptyList<EventRow>()), viewModel.state.value.today)
+        assertEquals(emptyList<EventRow>(), viewModel.todayView().rows)
 
         repository.events.value = listOf(event("new", romeTime(2026, 11, 29, 14, 29)))
         runCurrent()
 
-        assertEquals(listOf("new"), (viewModel.state.value.today as Section.Ready).items.map { it.id })
+        assertEquals(listOf("new"), viewModel.todayView().rows.map { it.id })
     }
 
     @Test
@@ -106,13 +121,13 @@ class HomeViewModelTest {
         repository.events.value = listOf(event("this-morning", romeTime(2026, 11, 29, 10, 0)))
         val viewModel = viewModel()
         runCurrent()
-        assertEquals(1, (viewModel.state.value.today as Section.Ready).items.size)
+        assertEquals(1, viewModel.todayView().rows.size)
 
         advanceTimeBy(romeTime(2026, 11, 30, 0, 0) - start) // to midnight in Rome
         runCurrent()
 
         assertEquals(romeTime(2026, 11, 30, 0, 0), repository.eventsAskedSince.last())
-        assertEquals(Section.Ready(emptyList<EventRow>()), viewModel.state.value.today)
+        assertEquals(emptyList<EventRow>(), viewModel.todayView().rows)
     }
 
     @Test
@@ -206,6 +221,63 @@ class HomeViewModelTest {
         assertEquals(Section.Ready(emptyList<AlertRow>()), viewModel.state.value.alerts) // the rest still works
     }
 
+    // ---- the chart and this phone's copy (A9) ----
+
+    /** A copy of today on the phone, saved at 14:02 by an earlier run of the app. */
+    private fun savedCopy(vararg events: TimelineEvent) {
+        cache.rows.value = events.map { cachedRow("maria", it) }
+        cache.days.value = listOf(CachedDayRow("maria", romeTime(2026, 11, 29, 0, 0), savedAtMs = romeTime(2026, 11, 29, 14, 2)))
+    }
+
+    @Test
+    fun withoutInternetTheSavedCopyShowsAndSaysSinceWhen() = runTest {
+        repository.homeDoc.emit(home())
+        savedCopy(event("a", romeTime(2026, 11, 29, 8, 12)))
+        repository.fromServer.value = false
+        val viewModel = viewModel()
+        runCurrent()
+
+        assertEquals(listOf("a"), viewModel.todayView().rows.map { it.id }) // at once
+        assertNull(viewModel.todayView().note) // nothing flashes up while the server may still answer
+
+        advanceTimeBy(5_000)
+        runCurrent()
+
+        assertEquals("Offline · last updated 14:02", viewModel.todayView().note)
+        assertFalse(viewModel.todayView().noteIsProblem)
+    }
+
+    @Test
+    fun aRefusalWithACopyKeepsShowingIt() = runTest {
+        repository.homeDoc.emit(home())
+        savedCopy(event("a", romeTime(2026, 11, 29, 8, 12)))
+        repository.eventsProblem = DataProblem("Firestore refused: this account is not in the home's memberEmails")
+        val viewModel = viewModel()
+        runCurrent()
+
+        assertEquals(listOf("a"), viewModel.todayView().rows.map { it.id })
+        assertEquals(
+            "Not updating: Firestore refused: this account is not in the home's memberEmails · last updated 14:02",
+            viewModel.todayView().note,
+        )
+        assertTrue(viewModel.todayView().noteIsProblem)
+    }
+
+    @Test
+    fun theNowLineMovesOnEachMinute() = runTest {
+        repository.homeDoc.emit(home())
+        repository.events.value = listOf(event("a", romeTime(2026, 11, 29, 8, 12)))
+        val viewModel = viewModel()
+        runCurrent()
+        val day = 24 * 3_600_000f
+        assertEquals((14.5f * 3_600_000) / day, viewModel.todayView().chart.now!!, 1e-6f) // 14:30
+
+        advanceTimeBy(60_000)
+        runCurrent()
+
+        assertEquals((14.5f * 3_600_000 + 60_000) / day, viewModel.todayView().chart.now!!, 1e-6f) // 14:31
+    }
+
     // ---- Seen and Resolved (A8) ----
 
     private fun alert(id: String, status: String) = Alert(
@@ -267,6 +339,27 @@ class HomeViewModelTest {
             viewModel.state.value.alertProblem,
         )
         assertEquals(emptySet<String>(), viewModel.state.value.marking)
+    }
+
+    @Test
+    fun someoneElseSigningInOnThisPhoneMarksAlertsAsThemselves() = runTest {
+        repository.homeDoc.emit(home())
+        repository.alerts.value = listOf(alert("a", "sent"))
+        // The activity keeps its ViewModels through a sign-out; the screen asks for the home's by key.
+        val store = ViewModelStore()
+        fun homeFor(email: String): HomeViewModel =
+            ViewModelProvider(store, viewModelFactory { initializer { viewModel(email) } })[
+                HomeViewModel.key("maria", email), HomeViewModel::class,
+            ]
+
+        val lucas = homeFor("luca@example.com") // Luca signs out, then Giulia signs in
+        val giulias = homeFor("giulia@example.com")
+        runCurrent()
+        giulias.markSeen("a")
+        runCurrent()
+
+        assertNotSame(lucas, giulias)
+        assertEquals(listOf(listOf("a", "sent", "seen", "giulia@example.com")), repository.marked)
     }
 
     @Test

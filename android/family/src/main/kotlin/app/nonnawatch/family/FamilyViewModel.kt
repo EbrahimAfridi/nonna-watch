@@ -54,6 +54,7 @@ sealed interface FamilyUiState {
  *
  * Once a home is open, this phone is registered for the person's alert pushes ([push], A8), and
  * before signing out it is unregistered, so alerts reach exactly the phones of signed-in members.
+ * After signing out, [clearCache] deletes this phone's copy of the timelines (A9).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class FamilyViewModel(
@@ -62,6 +63,7 @@ class FamilyViewModel(
     private val choice: HomeChoiceStore,
     private val push: PushRegistration,
     private val log: (String) -> Unit = {},
+    private val clearCache: suspend () -> Unit = {},
 ) : ViewModel() {
 
     private val signIn = MutableStateFlow(FamilyUiState.SignedOut())
@@ -137,8 +139,21 @@ class FamilyViewModel(
             try {
                 auth.signOut()
             } finally {
+                // After signing out, Firestore sends no more of the home, so nothing is saved again.
+                forgetTimelines()
                 signingOut.value = false
             }
+        }
+    }
+
+    /** The next person on this phone sees none of the last one's homes, also offline. */
+    private suspend fun forgetTimelines() {
+        try {
+            clearCache()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("This phone's copy of the timeline was not deleted: $e")
         }
     }
 
