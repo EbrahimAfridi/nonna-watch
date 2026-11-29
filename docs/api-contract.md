@@ -163,6 +163,22 @@ into a timeline event ("Light on, bedroom, 03:12").
 {"type": "ask_played", "ask_id": "kitchen-1795698192000", "ok": false, "reason": "no_audio_output"}
 ```
 
+`reason` says why the question was not played (D51):
+
+| `reason` | Meaning |
+|---|---|
+| `no_audio_output` | The alarm volume is at zero, or Do Not Disturb is on total silence |
+| `no_text_to_speech` | The phone has no text-to-speech, or it would not start |
+| `no_voice_for_language` | Text-to-speech has no voice for the question's language |
+| `text_to_speech_failed` | Text-to-speech started but made no speech |
+| `playback_failed` | The phone could not play the sound |
+| `timeout` | Not finished after 20 s, when the hub stops waiting anyway |
+| `busy` | Another question was still playing (the hub asks one at a time, so this should not happen) |
+| `paused` | The phone is paused, so its microphone could not hear an answer |
+
+The hub treats every reason the same (the check was not played) and prints it. A new reason needs no
+protocol change.
+
 ### Hub → phone
 
 **`welcome`**: reply to `hello`.
@@ -199,6 +215,8 @@ text-to-speech. Clips are at most about 15 s / 200 KB.
   avoids that problem.
 - Play with `AudioAttributes.USAGE_ALARM` so it is audible when the phone is on silent.
 - Keep streaming audio while playing. Send `ask_played` when done.
+- If the phone is paused, do not play: reply `ask_played` with `ok: false` and `reason: "paused"`.
+  The hub does not ask a paused phone, so this only happens when an ask and a pause cross.
 - `reason` is informational: `help_word`, `scream`, `thud`, `glass`, `long_silence`,
   `routine_missed` or `manual`.
 
@@ -236,14 +254,18 @@ Codes: `bad_hello`, `bad_frame`, `bad_message`. For logging; only `bad_hello` is
 The hub never sends a second `ask` to a phone before the first one's `ask_played` or its 20 s
 timeout.
 
+The hub never asks a paused phone (its last heartbeat said `paused: true`), because the microphone is
+off (D50). A check it would start there ends at once as not played with reason `paused`, so a thud
+or glass alerts the family straight away; `/ask` answers 409.
+
 ## Pause
 
 - The older person taps Pause on the listener: the phone stops recording and sends a `heartbeat`
   with `paused: true`.
 - The family pauses in the family app: the hub sends `set_paused`.
 
-Either way the hub suppresses silence and routine alerts for that room while it is paused, and the
-room shows as "paused", not "offline".
+Either way the hub suppresses silence and routine alerts for that room while it is paused, never
+asks it "Are you okay?", and the room shows as "paused", not "offline".
 
 ## REST (hub)
 
@@ -253,7 +275,7 @@ Everything except `/health` needs the same bearer token.
 |---|---|---|
 | GET | `/health` | `{"status": "ok", "hub_id": "...", "version": "...", "uptime_s": 123}` |
 | GET | `/devices` | Connected listeners: `device_id`, `room`, `connected_since_ms`, `last_frame_ms`, `frames_received`, `frames_missing`, `battery_pct`, `paused` |
-| POST | `/ask?room=kitchen` | Starts a voice check in that room: `{"ask_id": "..."}`. 404 if no listener is connected there; 409 while a voice check is still running there (under a minute). |
+| POST | `/ask?room=kitchen` | Starts a voice check in that room: `{"ask_id": "..."}`. 404 if no listener is connected there; 409 while a voice check is still running there (under a minute), or while that listener is paused. |
 
 ```
 curl -H "Authorization: Bearer $HUB_TOKEN" http://192.168.43.12:8000/devices
@@ -299,3 +321,6 @@ The room is still picked on the phone.
   `/ask` answers 409 while an ask is pending. The phone's behaviour does not change.
 - Protocol 1 clarifications (2026-11-26, D27): while the question plays the hub ignores fine words
   too, not only help words; `/ask` answers 409 for the whole voice check. No change for the phone.
+- Protocol 1 clarifications (2026-11-29, D50, D51): the hub never asks a paused phone, and `/ask`
+  answers 409 for a paused room; the `ask_played` reasons are listed, with `paused` added. The
+  phone's only change: if an ask arrives while paused, it replies `paused` instead of playing.

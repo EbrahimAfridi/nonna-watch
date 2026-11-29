@@ -185,17 +185,25 @@ class Hub:
         reason: str = "manual",
         detected: tuple[int, int] | None = None,
     ) -> VoiceCheck:
-        """Have the phone ask "Are you okay?", then wait for the answer in the background."""
+        """Have the phone ask "Are you okay?", then wait for the answer in the background.
+
+        A paused phone is not asked: its microphone is off, so it could not hear the answer.
+        """
         text, lang = self._question
         check = VoiceCheck(f"{listener.room}-{now_ms()}", alert.kind if alert else reason, alert, alert_sent, detected)
         listener.voice_check = check
-        try:
-            ask = {"type": "ask", "ask_id": check.ask_id, "reason": check.reason, "text": text, "lang": lang}
-            await listener.websocket.send_json(ask)
-        except PHONE_GONE:
-            listener.voice_check = None
-            raise
-        print(f"{listener.room:<12} asked: {text}")
+        if listener.paused:
+            # The reply a paused phone itself sends when an ask reaches it (docs/api-contract.md).
+            check.played.set_result(AskPlayed(type="ask_played", ask_id=check.ask_id, ok=False, reason="paused"))
+            print(f"{listener.room:<12} not asked: the phone is paused")
+        else:
+            try:
+                ask = {"type": "ask", "ask_id": check.ask_id, "reason": check.reason, "text": text, "lang": lang}
+                await listener.websocket.send_json(ask)
+            except PHONE_GONE:
+                listener.voice_check = None
+                raise
+            print(f"{listener.room:<12} asked: {text}")
         self._in_background(self._finish_voice_check(listener, check))
         return check
 
@@ -365,6 +373,10 @@ class Hub:
         voice_result = await self._ask_about(finding) if finding.voice_check else None
         if voice_result == "busy":
             return  # asked on the next run instead of reported without asking
+        if voice_result == "paused":
+            # No routine or silence alert for a paused room (docs/api-contract.md, Pause); asked once resumed.
+            print(f"{place:<12} {clock(now_ms())}   CHECK        {finding.type}: paused, not reported")
+            return
         self._findings_done.add(finding.alert_id)
         if voice_result == "fine":
             print(f"{place:<12} {clock(now_ms())}   CHECK        {finding.type}: fine, not reported")
@@ -381,13 +393,17 @@ class Hub:
     async def _ask_about(self, finding: Finding) -> str | None:
         """Ask in the finding's room, or in every room when the whole home is silent. Help anywhere wins.
 
-        None means no phone to ask through; "busy" means every phone is already in another check.
+        None means no phone to ask through; "paused" means every phone there is paused; "busy" means
+        every phone that is listening is already in another check.
         """
         rooms = [finding.room] if finding.room else list(self.listeners)
         phones = [self.listeners[room] for room in rooms if room in self.listeners]
         if not phones:
             return None
-        askers = [listener for listener in phones if listener.voice_check is None]
+        listening = [listener for listener in phones if not listener.paused]
+        if not listening:
+            return "paused"
+        askers = [listener for listener in listening if listener.voice_check is None]
         if not askers:
             return "busy"
         outcomes = await asyncio.gather(*(self._ask_and_wait(listener, finding.type) for listener in askers))
@@ -558,6 +574,9 @@ def create_app(hub: Hub) -> FastAPI:
         listener = hub.listeners.get(room)
         if listener is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, f"no listener is connected in {room}")
+        if listener.paused:
+            message = f"the {room} listener is paused, so it could not hear an answer"
+            raise HTTPException(status.HTTP_409_CONFLICT, message)
         if listener.voice_check:
             raise HTTPException(status.HTTP_409_CONFLICT, f"a voice check is already running in {room}")
         try:

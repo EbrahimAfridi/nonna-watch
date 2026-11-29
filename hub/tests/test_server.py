@@ -87,6 +87,12 @@ def devices(client):
     return client.get("/devices", headers=AUTH).json()
 
 
+def pause(websocket):
+    """Pause on the phone: it says so in a heartbeat at once."""
+    websocket.send_json({"type": "heartbeat", "ts_ms": 1, "battery_pct": 80, "charging": True, "paused": True})
+    wait_until_handled(websocket)
+
+
 def eventually(condition, timeout_s=5):
     """Wait for something the hub does in the background, such as sending an alert."""
     deadline = time.monotonic() + timeout_s
@@ -232,6 +238,16 @@ def test_a_room_runs_one_voice_check_at_a_time(client, monkeypatch):
     assert while_running == 409
 
 
+def test_ask_refuses_a_paused_room(client):
+    with phone(client) as websocket:
+        pause(websocket)
+        response = client.post("/ask", params={"room": "kitchen"}, headers=AUTH)
+        sent_to_phone = wait_until_handled(websocket)
+
+    assert response.status_code == 409 and "paused" in response.json()["detail"]
+    assert sent_to_phone == []
+
+
 # The voice check, end to end. Capture times start now, as with a real phone, so that the hub can tell
 # speech heard after it asked from speech before.
 
@@ -345,6 +361,18 @@ def test_a_thud_alerts_when_the_phone_cannot_ask(classifier, monkeypatch):
     assert "possible fall" in sent[0] and "could not ask the check-in question" in sent[0]
 
 
+def test_a_thud_in_a_paused_room_alerts_at_once_without_asking(classifier):
+    sent = []
+    start = now_ms()
+    with hub_hearing(classifier, ScriptedWhisper(), sent, ThudInWindows(1)) as client, phone(client) as websocket:
+        pause(websocket)  # first here, so the order is certain; really, audio sent just before a pause
+        asks = stream(websocket, start, [0] * 11)
+        eventually(lambda: sent)  # well before the 20 s that an unanswered ask would take
+
+    assert asks == []
+    assert "possible fall" in sent[0] and "could not ask the check-in question" in sent[0]
+
+
 def test_a_phone_that_goes_quiet_is_reported_offline_and_back(classifier, monkeypatch):
     monkeypatch.setattr(server, "OFFLINE_AFTER_MS", 300)
     monkeypatch.setattr(server, "WATCH_EVERY_S", 0.05)
@@ -441,6 +469,19 @@ def test_a_silent_home_with_no_phone_to_ask_is_reported_at_once(classifier, monk
         eventually(lambda: sent)
 
     assert checker.reported == [("long_silence", "", None)]
+
+
+def test_a_routine_finding_in_a_paused_room_is_neither_asked_nor_reported(classifier, monkeypatch, capsys):
+    monkeypatch.setattr(server, "ROUTINE_EVERY_S", 0.05)
+    checker = FakeChecker()
+    sent = []
+    with hub_hearing(classifier, ScriptedWhisper(), sent, checker=checker) as client, phone(client) as websocket:
+        pause(websocket)
+        checker.findings.append(routine_finding("routine_missing", "kitchen"))  # found once the hub knows
+        wait_for_line(capsys, "routine_missing: paused, not reported")
+        sent_to_phone = wait_until_handled(websocket)
+
+    assert (checker.reported, sent, sent_to_phone) == ([], [], [])
 
 
 def stored_events(db):

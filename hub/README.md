@@ -143,6 +143,9 @@ Fine words are in `nonna_hub/voice_check.py`. An answer with a negation ("non st
 okay") never counts as fine, so the check errs towards alerting. Everything heard while the question
 plays is ignored, because the question itself says "bene".
 
+A paused phone has its microphone off, so the hub never asks it: a thud or glass there alerts at
+once, `POST /ask` answers 409, and routine checks skip that room until it is resumed.
+
 To try it, connect a fake phone (it pretends to play the question for 2 s) and start a check from
 http://localhost:8000/docs (`POST /ask`), then answer into the laptop mic.
 
