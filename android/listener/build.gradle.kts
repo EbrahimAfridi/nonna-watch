@@ -110,8 +110,18 @@ androidComponents {
     }
 }
 
-// The unit tests check the sound categories against the real label list in models/.
-tasks.withType<Test>().configureEach { dependsOn(downloadSoundModel) }
+// The unit tests check the sound categories against the real label list in models/, and the
+// phone's copies against the hub's categories and rules and the security rules, which they read
+// from these files. Declared as inputs, so a teammate's change to them makes the tests run again
+// instead of Gradle reusing an old result.
+tasks.withType<Test>().configureEach {
+    dependsOn(downloadSoundModel)
+    inputs.files(
+        rootProject.file("../hub/nonna_hub/categories.py"),
+        rootProject.file("../hub/nonna_hub/rules.py"),
+        rootProject.file("../cloud/firestore.rules"),
+    ).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("hubAndCloudFiles")
+}
 
 dependencies {
     implementation(project(":core"))

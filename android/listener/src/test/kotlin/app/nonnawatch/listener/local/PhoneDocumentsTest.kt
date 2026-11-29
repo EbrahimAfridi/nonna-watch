@@ -1,5 +1,6 @@
 package app.nonnawatch.listener.local
 
+import app.nonnawatch.core.Room
 import com.google.firebase.Timestamp
 import java.io.File
 import java.time.ZoneId
@@ -18,8 +19,16 @@ class PhoneDocumentsTest {
     private val rome = ZoneId.of("Europe/Rome")
     private val heardAt = ZonedDateTime.of(2026, 11, 29, 14, 3, 12, 400_000_000, rome).toInstant().toEpochMilli()
 
-    /** The body of a function in the rules, such as validPhoneAlert. */
-    private fun rule(name: String) = rules.substringAfter("function $name(d) {").substringBefore("}")
+    /**
+     * The body of a function in the rules, such as validPhoneAlert, found by its name whatever its
+     * parameters, so a new parameter does not lose it. Fails clearly if there is no such function.
+     */
+    private fun rule(name: String): String {
+        val start = checkNotNull(Regex("""function $name\([^)]*\)\s*\{""").find(rules)) {
+            "cloud/firestore.rules has no function $name"
+        }
+        return rules.substring(start.range.last + 1).substringBefore("}")
+    }
 
     /** The quoted names in the first `[...]` after [before] in [body]. */
     private fun names(body: String, before: String) =
@@ -78,6 +87,24 @@ class PhoneDocumentsTest {
             ),
             document,
         )
+    }
+
+    /**
+     * B's rules: a heartbeat's room must be one of the five room ids, and its document must be
+     * named listener-<room>, so a phone cannot overwrite another device's document.
+     */
+    @Test
+    fun everyRoomsHeartbeatGoesWhereTheRulesExpectIt() {
+        val body = rule("validListener")
+        assertTrue("validListener no longer checks the room id", "isRoom(d.room)" in body)
+        assertTrue("validListener no longer checks the document name", "deviceId == 'listener-' + d.room" in body)
+        assertEquals(Room.entries.map { it.id }.toSet(), names(rule("isRoom"), "[").toSet())
+
+        for (room in Room.entries) {
+            val document = heartbeatDocument(room.id, heardAt, online = true, battery = 87)
+            assertEquals(room.id, document["room"])
+            assertEquals("listener-${document["room"]}", deviceId(room.id))
+        }
     }
 
     @Test
