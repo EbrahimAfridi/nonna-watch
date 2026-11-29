@@ -80,6 +80,15 @@ class SpeechListener:
         self._audio = np.zeros(0, dtype=np.float32)
         self._audio_start_ms = 0
 
+    def use(self, languages: Iterable[str], help_words: Mapping[str, Iterable[str]]) -> None:
+        """Switch to the home's current languages and help words (E8).
+
+        help_words must cover every language, as the home's settings do: speech being written down
+        in another thread meanwhile may pair the new words with the old languages, or the reverse.
+        """
+        self._help_words = help_words
+        self._languages = list(languages)
+
     def push(self, chunk: np.ndarray, capture_ms: int) -> list[Utterance]:
         """Add a chunk of audio; return what was said if a stretch of speech has just finished."""
         if len(self._audio) == 0:

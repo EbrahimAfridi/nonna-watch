@@ -308,6 +308,7 @@ def hub_hearing(classifier, whisper, sent, categorizer=None, sync=None, checker=
     if categorizer:
         hub.categorizer = categorizer
     with TestClient(create_app(hub)) as client:
+        client.hub = hub
         yield client
 
 
@@ -658,3 +659,66 @@ def test_a_routine_finding_waits_while_the_rooms_phone_is_busy(classifier, monke
             time.sleep(0.3)  # several routine runs
 
     assert (checker.reported, sent) == ([], [])
+
+
+# The home's settings from the family app (E8), as Firestore sends them while the hub runs.
+
+RECORDING = {"mime": "audio/mp4", "base64": "AAAAIGZ0eXBNNEEg", "recordedAt": datetime(2026, 11, 29, 1, 0, tzinfo=UTC)}
+
+
+def test_a_phone_gets_the_familys_recording_when_it_changes_and_after_welcome(classifier):
+    db = FakeFirestore()
+    with hub_hearing(classifier, ScriptedWhisper(), [], sync=CloudSync(db, "maria")) as client:
+        with phone(client) as kitchen:
+            db.change("homes/maria", {"languages": ["it"], "checkInClip": RECORDING})
+            recorded = kitchen.receive_json()
+            db.change("homes/maria", {"languages": ["it"]})  # the family deleted the recording
+            deleted = kitchen.receive_json()
+            db.change("homes/maria", {"languages": ["it"], "checkInClip": RECORDING})
+            kitchen.receive_json()
+            with phone(client, room="bedroom") as bedroom:
+                after_welcome = bedroom.receive_json()
+
+    expected_id = str(int(RECORDING["recordedAt"].timestamp() * 1000))
+    assert (recorded["type"], recorded["clip_id"], recorded["data_b64"]) == ("checkin_clip", expected_id, "AAAAIGZ0eXBNNEEg")
+    assert deleted == {"type": "checkin_clip", "clip_id": None}
+    assert after_welcome["clip_id"] == expected_id
+
+
+def test_a_language_the_family_adds_is_listened_for_at_once(classifier):
+    db = FakeFirestore()
+    sent = []
+    whisper = FakeWhisper({"it": "", "hi": "बचाओ"})
+    with hub_hearing(classifier, whisper, sent, sync=CloudSync(db, "maria")) as client, phone(client) as websocket:
+        db.change("homes/maria", {"languages": ["it", "hi"]})
+        eventually(lambda: client.hub.home is not None)
+        stream(websocket, now_ms(), [0.5, 0])
+        eventually(lambda: sent)
+
+    assert 'Help word "बचाओ"' in sent[0]
+
+
+def test_the_homes_own_fine_words_settle_a_voice_check(classifier, monkeypatch, capsys):
+    monkeypatch.setattr(server, "ANSWER_WAIT_S", 0.5)
+    db = FakeFirestore()
+    sent = []
+    start = now_ms()
+    sync = CloudSync(db, "maria")
+    with hub_hearing(classifier, ScriptedWhisper("Tranquillo"), sent, ThudInWindows(1), sync) as client:
+        with phone(client) as websocket:
+            db.change("homes/maria", {"languages": ["it"], "fineWords": {"it": ["tranquillo"]}})
+            eventually(lambda: client.hub.home is not None)
+            ask = thud_then_ask(websocket, start)
+            played(websocket, ask, start, ended_after_s=10.5)
+            stream(websocket, start, [0.5, 0], first_seq=11)
+            wait_for_line(capsys, "CHECK        thud: fine tranquillo")
+
+    assert sent == []
+
+
+def test_languages_given_on_the_command_line_win_over_the_homes(classifier):
+    hub = Hub(TOKEN, "test-hub", classifier, lambda: None, fixed_languages=["it", "en", "hi"])
+
+    settings = hub.read_home({"languages": ["it"], "helpWords": {"it": ["aiuto"]}})
+
+    assert settings.languages == ("it", "en", "hi") and settings.help_words["it"] == ("aiuto",)

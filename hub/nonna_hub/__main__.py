@@ -39,7 +39,13 @@ def main() -> None:
     serve = commands.add_parser("serve", help="accept listener phones and label their audio")
     # Cloud Run tells the container which port to use through PORT.
     serve.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8000)), help="default: %(default)s")
-    serve.add_argument("--languages", type=language_list, default="it,en", help=languages_help)
+    serve.add_argument(
+        "--languages",
+        type=language_list,
+        default=None,
+        help="languages the home speaks, comma-separated, such as it,en,hi; this overrides the family app's "
+        "setting (default: the home's languages from Firestore, or it,en without it)",
+    )
     serve.add_argument(
         "--routine-checks",
         action="store_true",

@@ -6,6 +6,7 @@ answer (CONTEXT.md section 4); this module decides what counts as an answer.
 
 import asyncio
 import re
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 from nonna_hub.help_words import find_phrases, words
@@ -70,7 +71,7 @@ def starts_during_question(start_ms: int, sent_ms: int, ended_ms: int | None) ->
     return sent_ms - WINDOW_LEAD_MS <= start_ms < question_end_ms + ECHO_MARGIN_MS
 
 
-def answer(said: Utterance) -> tuple[str, str] | None:
+def answer(said: Utterance, fine_words: Mapping[str, Iterable[str]] = FINE_WORDS) -> tuple[str, str] | None:
     """("help", word) or ("fine", phrase) if this speech answers the check, otherwise None."""
     if said.help_words:
         return "help", said.help_words[0]
@@ -78,7 +79,7 @@ def answer(said: Utterance) -> tuple[str, str] | None:
         if CONTRACTED_NOT.search(text.casefold()) or any(word in NEGATIONS for word in words(text)):
             return None
     for language, text in said.texts.items():
-        fine = find_phrases(text, FINE_WORDS.get(language, ()))
+        fine = find_phrases(text, fine_words.get(language, ()))
         if fine:
             return "fine", fine[0]
     return None
@@ -102,11 +103,12 @@ class VoiceCheck:
     played: asyncio.Future = field(default_factory=new_future)
     answered: asyncio.Future = field(default_factory=new_future)
     done: asyncio.Future = field(default_factory=new_future)  # (outcome, detail) once the check is over
+    fine_words: Mapping[str, Iterable[str]] = field(default_factory=lambda: FINE_WORDS)  # the home's (E8)
 
     def hear(self, said: Utterance) -> None:
         """Settle the check with the first speech after the question that says fine or help."""
         if self.answered.done() or self.ended_ms is None or said.start_ms > self.ended_ms + ANSWER_WINDOW_MS:
             return
-        result = answer(said)
+        result = answer(said, self.fine_words)
         if result:
             self.answered.set_result(result)

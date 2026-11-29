@@ -10,13 +10,14 @@ import contextlib
 import secrets
 import socket
 import time
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass, field, replace
 from importlib.metadata import version
 
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from google.cloud.firestore_v1.watch import Watch
 from nonna_cloud.checks import Checker
 from nonna_cloud.routine import Finding
 from pydantic import ValidationError
@@ -26,6 +27,7 @@ from nonna_hub.audio import SAMPLE_RATE, WindowSlicer
 from nonna_hub.categories import Categorizer
 from nonna_hub.events import Event, EventMerger
 from nonna_hub.help_words import DEFAULT_HELP_WORDS
+from nonna_hub.home import DEFAULT_LANGUAGES, HomeSettings, clip_message, read_home
 from nonna_hub.protocol import (
     CLOSE_BAD_HELLO,
     CLOSE_REPLACED,
@@ -103,6 +105,7 @@ class Hub:
         sync: CloudSync | None = None,
         checker: Checker | None = None,
         push: FamilyPush | None = None,
+        fixed_languages: Sequence[str] | None = None,
     ):
         self._token = token.encode()
         self.hub_id = hub_id
@@ -113,6 +116,8 @@ class Hub:
         self._sync = sync
         self._checker = checker
         self._push = push
+        self._fixed_languages = tuple(fixed_languages) if fixed_languages else None  # set with --languages
+        self.home: HomeSettings | None = None  # the family app's settings, once Firestore has sent them
         self._findings_done: set[str] = set()  # alert ids answered fine or sent, so not asked again
         self._heartbeat_ms = 0  # when the hub last wrote its heartbeats
         self._question = QUESTIONS[checkin_language]
@@ -144,6 +149,8 @@ class Hub:
                 EventMerger(self.classifier.window_ms),
                 self._new_speech_listener(),
             )
+            if self.home:
+                listener.speech.use(self.home.languages, self.home.help_words)
             self.listeners[hello.room] = listener
             await websocket.send_json(
                 {
@@ -151,9 +158,11 @@ class Hub:
                     "protocol": PROTOCOL_VERSION,
                     "hub_id": self.hub_id,
                     "hub_time_ms": now_ms(),
-                    "paused": False,  # the family's pause arrives with the Firestore sync (E8)
+                    "paused": False,  # the schema has no family pause yet; the phone's own pause wins (D46)
                 }
             )
+            if self.home and self.home.clip:
+                await websocket.send_json(clip_message(self.home.clip))
             phone = hello.device_model or "unknown phone"
             print(f"{hello.room:<12} connected: {phone}, app {hello.app_version or '?'}")
             self._heard_from(hello.room)
@@ -197,6 +206,8 @@ class Hub:
         """
         text, lang = self._question
         check = VoiceCheck(f"{listener.room}-{now_ms()}", alert.kind if alert else reason, alert, alert_sent, detected)
+        if self.home:
+            check.fine_words = self.home.fine_words
         listener.voice_check = check
         if listener.paused:
             # The reply a paused phone itself sends when an ask reaches it (docs/api-contract.md).
@@ -212,6 +223,41 @@ class Hub:
             print(f"{listener.room:<12} asked: {text}")
         self._in_background(self._finish_voice_check(listener, check))
         return check
+
+    def watch_home(self) -> Watch | None:
+        """Follow homes/{id} while the hub runs (E8). Firestore calls back from its own thread."""
+        if not self._sync:
+            return None
+        loop = asyncio.get_running_loop()
+
+        def on_snapshot(documents: list, _changes: list, _read_time: object) -> None:
+            if documents and documents[0].exists:
+                settings = self.read_home(documents[0].to_dict() or {})
+                loop.call_soon_threadsafe(self._in_background, self.apply_home(settings))
+
+        return self._sync.db.collection("homes").document(self._sync.home_id).on_snapshot(on_snapshot)
+
+    def read_home(self, home: dict) -> HomeSettings:
+        settings = read_home(home, self._fixed_languages or DEFAULT_LANGUAGES)
+        return replace(settings, languages=self._fixed_languages) if self._fixed_languages else settings
+
+    async def apply_home(self, settings: HomeSettings) -> None:
+        """Use the home's languages, help words, fine words and recording from now on."""
+        before, self.home = self.home, settings
+        if settings == before:
+            return  # another field of the home changed, such as a contact
+        self._question = QUESTIONS[settings.languages[0]]
+        for listener in self.listeners.values():
+            listener.speech.use(settings.languages, settings.help_words)
+        recording = "yes" if settings.clip else "no, the phone speaks the question"
+        print(f"Home settings: languages {', '.join(settings.languages)}; family recording of the question: {recording}")
+        if settings.clip == (before.clip if before else None):
+            return  # the phones already have this recording, or there has never been one
+        for listener in list(self.listeners.values()):
+            if self.home is not settings:
+                return  # a newer change arrived while this one was sending, and sends its own recording
+            with contextlib.suppress(*PHONE_GONE):
+                await listener.websocket.send_json(clip_message(settings.clip))
 
     async def stop(self) -> None:
         """Give the queued Firestore writes and pushes a few seconds when the hub stops; offline, they are lost."""
@@ -582,7 +628,10 @@ def create_app(hub: Hub) -> FastAPI:
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
         watchers = [asyncio.create_task(hub.watch_listeners()), asyncio.create_task(hub.watch_routines())]
+        home = hub.watch_home()
         yield
+        if home:
+            home.unsubscribe()
         for watcher in watchers:
             watcher.cancel()
         await hub.stop()
@@ -629,26 +678,34 @@ def serve(
     token: str,
     hub_id: str,
     port: int,
-    languages: list[str],
+    languages: list[str] | None,
     telegram: Telegram | None,
     sync: CloudSync | None,
     push: FamilyPush | None,
     routine_checks: bool = False,
 ) -> None:
+    """languages: from --languages, which then win over the home's; None follows the home (E8)."""
     transcriber = Transcriber()
+    first_languages = languages or list(DEFAULT_LANGUAGES)
     hub = Hub(
         token,
         hub_id,
         SoundClassifier(),
-        lambda: SpeechListener(transcriber, languages, DEFAULT_HELP_WORDS),
+        lambda: SpeechListener(transcriber, first_languages, DEFAULT_HELP_WORDS),
         send_alert=telegram.send if telegram else None,
-        checkin_language=languages[0],
+        checkin_language=first_languages[0],
         sync=sync,
         checker=Checker(sync.db, sync.home_id) if sync and routine_checks else None,
         push=push,
+        fixed_languages=languages,
     )
     print(f"Phones connect to ws://{lan_address()}:{port}/ws/listener with HUB_TOKEN from hub/.env")
-    print(f"Listening for help words in: {', '.join(languages)}. Check-in question: {QUESTIONS[languages[0]][0]}")
+    question = QUESTIONS[first_languages[0]][0]
+    print(f"Listening for help words in: {', '.join(first_languages)}. Check-in question: {question}")
+    if sync:
+        print(f"Languages, help and fine words and the recorded question follow the family app (homes/{sync.home_id})")
+        if languages:
+            print("--languages is set, so Whisper keeps those languages whatever the family app says")
     if telegram:
         print("Alerts go to the Telegram group in TELEGRAM_CHAT_ID")
     else:

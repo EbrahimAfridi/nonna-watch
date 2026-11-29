@@ -1,5 +1,8 @@
 """Stand-ins for the slow or speech-only models, shared by the tests."""
 
+import threading
+from types import SimpleNamespace
+
 import numpy as np
 from google.api_core.exceptions import AlreadyExists, ServiceUnavailable
 
@@ -54,9 +57,17 @@ class FakeFirestore:
     def __init__(self, offline_writes=0):
         self.writes = []
         self.offline_writes = offline_writes
+        self.listeners = {}  # path -> the on_snapshot callback watching it
 
     def collection(self, name):
         return FakeReference(self, [name])
+
+    def change(self, path, data):
+        """As Firestore does when a watched document changes: call back from a thread of its own."""
+        snapshot = SimpleNamespace(exists=True, to_dict=lambda: data)
+        thread = threading.Thread(target=self.listeners[path], args=([snapshot], [], None))
+        thread.start()
+        thread.join()
 
 
 class FakeReference:
@@ -80,6 +91,10 @@ class FakeReference:
         if any(path == "/".join(self.parts) for path, _, _ in self.db.writes):
             raise AlreadyExists("document exists")
         self.set(data)
+
+    def on_snapshot(self, callback):
+        self.db.listeners["/".join(self.parts)] = callback
+        return SimpleNamespace(unsubscribe=lambda: None)
 
 
 class FakeChecker:
