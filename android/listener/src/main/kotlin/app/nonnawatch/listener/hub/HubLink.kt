@@ -229,8 +229,16 @@ class HubLink(
         private var secondsSent = 0L
         private var asking: Job? = null
 
-        /** Plays the question without holding up the audio, then tells the hub how it went. */
+        /**
+         * Plays the question without holding up the audio, then tells the hub how it went. While
+         * paused it does not play: it answers at once that it did not, so the hub need not wait.
+         */
         fun ask(ask: HubMessage.Ask) {
+            if (paused.value) {
+                log("The hub asked while the listener is paused; the question is not played")
+                socket.sendText(askNotPlayedMessage(ask.askId, NotPlayedReason.PAUSED))
+                return
+            }
             if (asking?.isActive == true) {
                 log("The hub asked again while a question was still playing")
                 socket.sendText(askNotPlayedMessage(ask.askId, NotPlayedReason.BUSY))
