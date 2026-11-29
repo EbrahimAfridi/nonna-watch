@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nonnawatch.family.data.FamilyRepository
 import app.nonnawatch.family.data.GoogleAccountPicker
 import app.nonnawatch.family.data.PickedAccount
+import app.nonnawatch.family.data.TimelineDao
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -34,6 +35,7 @@ data class OpenAlerts(val homeId: String, val count: Int)
 fun FamilyApp(
     viewModel: FamilyViewModel,
     repository: FamilyRepository,
+    cache: TimelineDao,
     picker: GoogleAccountPicker,
     openAlerts: OpenAlerts?,
 ) {
@@ -70,6 +72,7 @@ fun FamilyApp(
         is FamilyUiState.InHome -> HomeScreen(
             screen = screen,
             repository = repository,
+            cache = cache,
             alertsRequest = openAlerts?.count ?: 0,
             onChangeHome = viewModel::changeHome,
             onSignOut = viewModel::signOut,

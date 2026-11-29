@@ -1,6 +1,9 @@
 package app.nonnawatch.family
 
 import app.nonnawatch.family.data.Alert
+import app.nonnawatch.family.data.CachedDayRow
+import app.nonnawatch.family.data.CachedEventRow
+import app.nonnawatch.family.data.EventsSnapshot
 import app.nonnawatch.family.data.FamilyAuth
 import app.nonnawatch.family.data.FamilyRepository
 import app.nonnawatch.family.data.FamilyUser
@@ -10,14 +13,18 @@ import app.nonnawatch.family.data.HomeSummary
 import app.nonnawatch.family.data.NewClip
 import app.nonnawatch.family.data.PushRegistration
 import app.nonnawatch.family.data.SettingsChange
+import app.nonnawatch.family.data.TimelineDao
 import app.nonnawatch.family.data.TimelineEvent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 
 /* Stand-ins for Firebase, so the ViewModels run on the PC. The emails are made up. */
 
@@ -66,6 +73,9 @@ class FakeRepository : FamilyRepository {
     var eventsProblem: Exception? = null
     val eventsAskedSince = mutableListOf<Long>()
 
+    /** True: Firestore's server answers. False: only Firestore's own copy, as offline. Null: no answer. */
+    val fromServer = MutableStateFlow<Boolean?>(true)
+
     val alerts = MutableStateFlow<List<Alert>>(emptyList())
 
     val saved = mutableListOf<SettingsChange>()
@@ -93,10 +103,14 @@ class FakeRepository : FamilyRepository {
         emitAll(homeDoc)
     }
 
-    override fun eventsSince(homeId: String, startMs: Long): Flow<List<TimelineEvent>> = flow {
+    override fun eventsSince(homeId: String, startMs: Long): Flow<EventsSnapshot> = flow {
         eventsAskedSince += startMs
         eventsProblem?.let { throw it }
-        emitAll(events.map { all -> all.filter { it.startMs >= startMs } })
+        emitAll(
+            combine(events, fromServer.filterNotNull()) { all, server ->
+                EventsSnapshot(all.filter { it.startMs >= startMs }, fromServer = server)
+            },
+        )
     }
 
     override fun latestAlerts(homeId: String, limit: Int): Flow<List<Alert>> = alerts
@@ -122,6 +136,49 @@ class FakeRepository : FamilyRepository {
     override suspend fun deleteClip(homeId: String) {
         clipProblem?.let { throw it }
         clipDeletes += 1
+    }
+}
+
+/**
+ * Stands in for Room's database in PC tests: lists that answer the same queries as the SQL in
+ * TimelineDao. replaceDay and clear are TimelineDao's own. Set [broken] to make every write fail,
+ * like a full phone.
+ */
+class FakeTimelineDao : TimelineDao() {
+    val rows = MutableStateFlow<List<CachedEventRow>>(emptyList())
+    val days = MutableStateFlow<List<CachedDayRow>>(emptyList())
+    var broken: Exception? = null
+
+    override fun events(homeId: String, sinceMs: Long): Flow<List<CachedEventRow>> = rows.map { all ->
+        all.filter { it.homeId == homeId && it.startMs >= sinceMs }.sortedWith(compareBy({ it.startMs }, { it.id }))
+    }
+
+    override fun day(homeId: String): Flow<CachedDayRow?> = days.map { all -> all.firstOrNull { it.homeId == homeId } }
+
+    override suspend fun saveDay(day: CachedDayRow) {
+        broken?.let { throw it }
+        days.update { all -> all.filter { it.homeId != day.homeId } + day }
+    }
+
+    override suspend fun insertEvents(rows: List<CachedEventRow>) {
+        broken?.let { throw it }
+        val keys = rows.map { it.homeId to it.id }.toSet()
+        this.rows.update { all -> all.filter { (it.homeId to it.id) !in keys } + rows }
+    }
+
+    override suspend fun deleteEvents(homeId: String) {
+        broken?.let { throw it }
+        rows.update { all -> all.filter { it.homeId != homeId } }
+    }
+
+    override suspend fun deleteAllEvents() {
+        broken?.let { throw it }
+        rows.value = emptyList()
+    }
+
+    override suspend fun deleteAllDays() {
+        broken?.let { throw it }
+        days.value = emptyList()
     }
 }
 

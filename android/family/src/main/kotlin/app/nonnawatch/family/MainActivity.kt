@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.nonnawatch.family.data.FamilyDatabase
 import app.nonnawatch.family.data.FirebaseFamilyAuth
 import app.nonnawatch.family.data.FirebasePushRegistration
 import app.nonnawatch.family.data.FirestoreFamilyRepository
@@ -34,6 +35,8 @@ class MainActivity : ComponentActivity() {
 
         val appContext = applicationContext
         val repository = FirestoreFamilyRepository()
+        // This phone's copy of today's timelines (A9); Room opens the file at the first query.
+        val cache = FamilyDatabase.get(appContext).timeline()
         // The Google Services plugin writes this id from google-services.json while the app builds.
         val picker = GoogleAccountPicker(webClientId = getString(R.string.default_web_client_id))
         setContent {
@@ -47,9 +50,11 @@ class MainActivity : ComponentActivity() {
                                 choice = PrefsHomeChoiceStore(appContext),
                                 push = FirebasePushRegistration(appContext),
                                 log = { Log.w(TAG, it) },
+                                clearCache = cache::clear,
                             )
                         },
                         repository = repository,
+                        cache = cache,
                         picker = picker,
                         openAlerts = openAlerts,
                     )

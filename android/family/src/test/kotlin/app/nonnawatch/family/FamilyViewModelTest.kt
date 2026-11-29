@@ -234,6 +234,35 @@ class FamilyViewModelTest {
         assertEquals(listOf("Pushes not stopped in time; this phone may still get alerts"), logged)
     }
 
+    // ---- this phone's copy of the timelines (A9) ----
+
+    @Test
+    fun afterSigningOutThisPhonesCopyOfTheTimelinesIsDeleted() {
+        auth.user.value = LUCA
+        repository.homes.value = listOf(maria)
+        val viewModel = FamilyViewModel(auth, repository, choice, push, clearCache = { calls += "clear cache" })
+
+        viewModel.signOut()
+
+        assertEquals(listOf("register uid-luca maria", "unregister uid-luca", "sign out", "clear cache"), calls)
+    }
+
+    @Test
+    fun aCopyThatCannotBeDeletedStillSignsOut() {
+        auth.user.value = LUCA
+        repository.homes.value = listOf(maria)
+        val viewModel = FamilyViewModel(
+            auth, repository, choice, push,
+            log = { logged += it },
+            clearCache = { throw IllegalStateException("disk error") },
+        )
+
+        viewModel.signOut()
+
+        assertEquals(FamilyUiState.SignedOut(), viewModel.state.value)
+        assertEquals(listOf("This phone's copy of the timeline was not deleted: java.lang.IllegalStateException: disk error"), logged)
+    }
+
     @Test
     fun aFailedUnregisterStillSignsOut() {
         auth.user.value = LUCA

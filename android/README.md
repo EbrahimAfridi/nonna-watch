@@ -280,9 +280,8 @@ new sound or alert appears about a second after the hub writes it.
   until you start editing. The hub does not read them yet: until E8 it uses its own help words
   (`hub/nonna_hub/help_words.py`) and the languages it was started with (D44).
 
-Not yet: push notifications and call buttons (A8), the timeline chart and the offline copy in Room
-(A9). Firestore keeps its own copy of what was last shown, so the lists still open without
-internet.
+Push notifications and call buttons came with A8, the timeline chart and the offline copy in Room
+with A9 (below).
 
 ### What sign-in needs
 
@@ -433,3 +432,72 @@ signed out or removed the app: remove it from that `users/{uid}.fcmInstallationI
 5. **Settings → Check-in question:** **Record**, say "Mamma, stai bene?", **Stop**, **Play**,
    **Save recording**. `homes/maria` gets `checkInClip`. **Play** and **Delete** work on the saved one.
 6. **Sign out:** `users/{uid}.fcmInstallationIds` in Firestore loses this phone's id.
+
+## Family app: today's chart and the phone's copy (A9)
+
+- **The chart.** At the top of Today, drawn on a Canvas: the home's day from midnight to midnight
+  in the home's time zone, one row per room that had sounds, one bar per sound, lines at 00, 06,
+  12, 18 and 24, and a line at now that moves on each minute. The colour says the kind of sound:
+  **Safety** (scream, crying, thud, glass, smoke alarm), **Water** (tap, toilet), **Cooking,
+  chores**, **Voice, steps**, **Doors, phone** (also doorbell and alarm clock), **TV, other**.
+  The legend under the chart shows only today's kinds; the colours (Okabe and Ito's) are told
+  apart also with colour blindness. A two-second door still gets a thin bar. On the days the
+  clocks change (23 or 25 hours) the hours stay where they belong. TalkBack reads "Chart of
+  today's sounds by room: Kitchen 12 sounds, …". The list stays under the chart.
+- **This phone's copy (Room).** Today shows a copy kept in the app's database (`family.db`,
+  tables `cached_events` and `cached_days`). While the tab is open, each answer from Firestore's
+  server replaces that home's copy and notes the time. Without internet Today still opens with
+  the day as it last was:
+  - for the first 5 s nothing extra shows (the server usually answers within a second);
+  - then **"Offline · last updated 14:02"**, or "Offline · nothing saved on this phone yet today";
+  - if Firestore refuses, **"Not updating: … · last updated 14:02"** in red, and the copy stays.
+  - At the home's midnight Today starts over; the first answer of the new day deletes yesterday's.
+  - **Sign out deletes the copy** of every home, so the next person on this phone sees none of it.
+- Firestore keeps its own copy on the phone too. The app uses Firestore's answers from that copy
+  only to notice that it is offline: what Today shows always came from the server, and "last
+  updated" says when.
+- No new library: the same Room 2.8.5 and KSP as the listener (A5).
+
+### Test events in Firestore
+
+The chart needs sounds from **today**. Three ways:
+
+1. **The hub** (Ebrahim's PC, E6) with a listener phone: tap water or talk near the phone. Each
+   sound shows on Today about a second after it ends.
+2. **B's seed tool** (C4), on a PC that has `uv` (B's or Ebrahim's, not this one). From `cloud/`:
+   `uv run python -m nonna_cloud.seed --days 0 --today-until 10:30` writes Maria's usual day up
+   to 10:30, and no history (`--days 0`). Pick a time before now, or bars show up after the now
+   line. It keeps the home's settings, its events
+   have `source` = `seed`, and running it again overwrites the same ones. Leave out `--clear`: it
+   deletes all seed events, also the history the routine checks learn from.
+3. **By hand** in the Firebase console: **Firestore Database → `homes` → `maria` → `events` →
+   Add document**, **Auto-ID**, with these fields (the hub also writes `deviceId` and
+   `confidence`; the app does not need them):
+
+| Field | Type | Example |
+|---|---|---|
+| `room` | string | `kitchen` (or `bathroom`, `bedroom`, `living_room`, `hallway`) |
+| `sound` | string | `Water tap, faucet` (the list shows it) |
+| `category` | string | `water` (the bar's colour: `thud`, `speech`, `cooking`, `door`, `tv_music`, …) |
+| `start` | timestamp | today 08:10 |
+| `end` | timestamp | today 08:12, not before `start` |
+| `source` | string | `seed`, so B's `--clear` can remove it later |
+
+The console's time picker uses the browser's time zone, and the chart uses Rome's; on a PC in
+Italy they are the same. The console writes past the security rules, so it needs only access to
+the Firebase project (D42).
+
+### Test it
+
+1. Put four or five events from today in Firestore, in two or three rooms and with different
+   categories. Run `family` and sign in: **Today** shows the chart over the list, a row per room,
+   and the now line at the right place for Rome's time.
+2. Add one more in the console: a new bar and a new row in the list appear within a second or two.
+3. **Offline:** turn on aeroplane mode (on the emulator: swipe down twice, **Airplane mode**).
+   Within some seconds "Offline · last updated …" shows over the chart, and the chart stays.
+4. **Offline from the start:** with aeroplane mode still on, swipe the app away in Recents and open
+   it again: Today shows the same chart at once, and after 5 s "Offline · last updated …".
+5. Turn aeroplane mode off: the line goes away, and events added meanwhile appear.
+6. **The copy itself:** in Android Studio, **App Inspection → Database Inspector →
+   `family.db`** shows `cached_events` (today's events) and `cached_days` (when they were saved).
+   **Sign out**, refresh the inspector: both tables are empty.

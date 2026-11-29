@@ -53,6 +53,12 @@ data class TimelineEvent(
     val endMs: Long,
 )
 
+/**
+ * One answer from Firestore to "today's events". [fromServer] is false when the answer comes
+ * from Firestore's own copy on the phone, as it does without internet.
+ */
+data class EventsSnapshot(val events: List<TimelineEvent>, val fromServer: Boolean)
+
 /** `homes/{id}/alerts/{id}`. */
 data class Alert(
     val id: String,
