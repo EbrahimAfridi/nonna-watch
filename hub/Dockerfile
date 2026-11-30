@@ -4,8 +4,9 @@
 FROM python:3.12-slim
 
 # sounddevice loads PortAudio when it is imported, although a server never opens a microphone.
+# tzdata lets TZ below work: the slim image only knows UTC.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libportaudio2 \
+    && apt-get install -y --no-install-recommends libportaudio2 tzdata \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:0.12.18 /uv /usr/local/bin/uv
@@ -30,7 +31,8 @@ RUN uv sync --locked --no-dev
 
 # HUB_TOKEN (and optionally TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, HUB_ID, HOME_ID,
 # GOOGLE_APPLICATION_CREDENTIALS) come from Cloud Run's settings, never from the image.
-# Cloud Run sets PORT.
-ENV PATH="/app/hub/.venv/bin:$PATH" PYTHONUNBUFFERED=1 HF_HUB_OFFLINE=1 PORT=8080
+# Cloud Run sets PORT. The hub prints local times, which Experiment 1's scripts compare with the
+# laptop's clock, so TZ is the demo home's zone instead of Cloud Run's UTC; change it there if needed.
+ENV PATH="/app/hub/.venv/bin:$PATH" PYTHONUNBUFFERED=1 HF_HUB_OFFLINE=1 PORT=8080 TZ=Europe/Rome
 EXPOSE 8080
 CMD ["nonna-hub", "serve"]
