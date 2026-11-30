@@ -16,6 +16,7 @@ from nonna_hub.cloud_sync import CloudSync, connect
 from nonna_hub.events import Event, EventMerger
 from nonna_hub.help_words import DEFAULT_HELP_WORDS, LANGUAGES
 from nonna_hub.protocol import ROOMS
+from nonna_hub.push import FamilyPush, firebase_app
 from nonna_hub.rules import Alert, RoomRules
 from nonna_hub.sound import HOP_SAMPLES, SoundClassifier
 from nonna_hub.speech import SpeechListener, Transcriber, Utterance
@@ -38,7 +39,13 @@ def main() -> None:
     serve = commands.add_parser("serve", help="accept listener phones and label their audio")
     # Cloud Run tells the container which port to use through PORT.
     serve.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8000)), help="default: %(default)s")
-    serve.add_argument("--languages", type=language_list, default="it,en", help=languages_help)
+    serve.add_argument(
+        "--languages",
+        type=language_list,
+        default=None,
+        help="languages the home speaks, comma-separated, such as it,en,hi; this overrides the family app's "
+        "setting (default: the home's languages from Firestore, or it,en without it)",
+    )
     serve.add_argument(
         "--routine-checks",
         action="store_true",
@@ -59,7 +66,9 @@ def main() -> None:
         hub_id, sync = os.environ.get("HUB_ID", "hub"), cloud_sync_from_env()
         if args.routine_checks and not sync:
             sys.exit("--routine-checks needs Firestore: set HOME_ID and GOOGLE_APPLICATION_CREDENTIALS (hub/README.md).")
-        server.serve(hub_token(), hub_id, args.port, args.languages, telegram_from_env(), sync, args.routine_checks)
+        family_push = family_push_from_env(sync)
+        telegram = telegram_from_env()
+        server.serve(hub_token(), hub_id, args.port, args.languages, telegram, sync, family_push, args.routine_checks)
     elif args.command == "fake-phone":
         fake_phone.run(args.hub, hub_token(), args.room, args.files)
     else:
@@ -158,6 +167,13 @@ def cloud_sync_from_env() -> CloudSync | None:
     if not Path(key_path).is_file():
         sys.exit(f"GOOGLE_APPLICATION_CREDENTIALS points to {key_path}, which does not exist.")
     return CloudSync(connect(key_path), home_id)
+
+
+def family_push_from_env(sync: CloudSync | None) -> FamilyPush | None:
+    """The family app's pushes need the members and their phones, so they come with Firestore."""
+    if not sync:
+        return None
+    return FamilyPush(sync.db, sync.home_id, firebase_app(os.environ["GOOGLE_APPLICATION_CREDENTIALS"]))
 
 
 def telegram_from_env() -> Telegram | None:

@@ -1,5 +1,8 @@
 """Stand-ins for the slow or speech-only models, shared by the tests."""
 
+import threading
+from types import SimpleNamespace
+
 import numpy as np
 from google.api_core.exceptions import AlreadyExists, ServiceUnavailable
 
@@ -54,9 +57,17 @@ class FakeFirestore:
     def __init__(self, offline_writes=0):
         self.writes = []
         self.offline_writes = offline_writes
+        self.listeners = {}  # path -> the on_snapshot callback watching it
 
     def collection(self, name):
         return FakeReference(self, [name])
+
+    def change(self, path, data):
+        """As Firestore does when a watched document changes: call back from a thread of its own."""
+        snapshot = SimpleNamespace(exists=True, to_dict=lambda: data)
+        thread = threading.Thread(target=self.listeners[path], args=([snapshot], [], None))
+        thread.start()
+        thread.join()
 
 
 class FakeReference:
@@ -81,14 +92,22 @@ class FakeReference:
             raise AlreadyExists("document exists")
         self.set(data)
 
+    def on_snapshot(self, callback):
+        self.db.listeners["/".join(self.parts)] = callback
+        return SimpleNamespace(unsubscribe=lambda: None)
+
 
 class FakeChecker:
     """Stand-in for nonna_cloud's Checker: finds the same findings on every run, like the real one
-    until their alert is stored, and records what is reported."""
+    until their alert is stored, and records what is reported.
 
-    def __init__(self, *findings, store_fails=False):
+    `stored_elsewhere`: each alert already exists, as when another checker reported it first.
+    """
+
+    def __init__(self, *findings, store_fails=False, stored_elsewhere=False):
         self.findings = list(findings)
         self.store_fails = store_fails
+        self.stored_elsewhere = stored_elsewhere
         self.reported = []
 
     def run(self):
@@ -99,6 +118,22 @@ class FakeChecker:
             raise ConnectionError("Firestore unreachable")
         self.reported.append((finding.type, finding.room, voice_result))
         self.findings.remove(finding)
+        return None if self.stored_elsewhere else {"type": finding.type, "message": finding.message}
+
+
+class FakePush:
+    """Stand-in for FamilyPush: records each push's data, as the family app would receive it."""
+
+    def __init__(self):
+        self.pushes = []
+
+    def push(self, alert_id, kind, severity, room, message, time_ms):
+        self.pushes.append(
+            {"alertId": alert_id, "type": kind, "severity": severity, "room": room, "message": message, "timeMs": str(time_ms)}
+        )
+
+    def flush(self, timeout_s):
+        pass
 
 
 class HearsEverywhere:

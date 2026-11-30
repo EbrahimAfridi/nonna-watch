@@ -36,9 +36,11 @@ uv run --env-file .env nonna-hub serve --languages it,en
 ```
 
 Codes: `it` Italian, `en` English, `hi` Hindi, `ur` Urdu, `bs` Bosnian; the default is `it,en`.
-Each language adds about half a second per phrase. The words are in `nonna_hub/help_words.py`
-until the family app's settings arrive through Firestore. A help word is reported about 1 to 3 s
-after the person stops speaking.
+With Firestore set up, `serve` takes the languages, help words and fine words from the family app
+instead (see Firestore below), and `--languages` overrides only the languages. Each language adds
+time: on the M1, a 2 s phrase takes 0.7 s to write down in two languages and 2 s in all five, and
+8 s of speech 1.4 s and 3.8 s. A help word is reported about 1 to 3 s after the person stops
+speaking.
 
 `listen` prints everything Whisper heard. `serve` prints only phrases with a help word, so the hub
 keeps no running record of what is said at home.
@@ -121,6 +123,16 @@ GOOGLE_APPLICATION_CREDENTIALS=/Users/<you>/.config/nonna-watch/firebase-service
 
 Keep the service-account key outside the repository; B shares it privately.
 
+With Firestore, the hub also:
+
+- follows the home's settings from the family app while it runs (E8): Whisper's languages, the help
+  and fine words, and the family's own recording of the check-in question, which every phone gets
+  after it connects and whenever it changes. Missing or malformed settings fall back to the
+  defaults, so a setting can change a check but never switch one off.
+- rings the family app for every alert (D48): one push to each phone of each person in the home's
+  `memberEmails` who signed in to the app, and again when the voice check result or follow-up
+  comes, which replaces the notification.
+
 ### Routine and silence checks (E9, billing Path B)
 
 `serve --routine-checks` also runs B's checks from `cloud/` every 15 minutes: a room whose usual
@@ -143,8 +155,13 @@ Fine words are in `nonna_hub/voice_check.py`. An answer with a negation ("non st
 okay") never counts as fine, so the check errs towards alerting. Everything heard while the question
 plays is ignored, because the question itself says "bene".
 
+A paused phone has its microphone off, so the hub never asks it: a thud or glass there alerts at
+once, `POST /ask` answers 409, and routine checks skip that room until it is resumed.
+
 To try it, connect a fake phone (it pretends to play the question for 2 s) and start a check from
-http://localhost:8000/docs (`POST /ask`), then answer into the laptop mic.
+http://localhost:8000/docs (`POST /ask`), then answer into the laptop mic. A check started through
+`POST /ask`, such as B's `/ask` command in Telegram, tells the group the answer, that nobody
+answered, or that the question could not play.
 
 ## Test
 

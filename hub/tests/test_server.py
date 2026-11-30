@@ -8,6 +8,7 @@ import pytest
 from fakes import (
     FakeChecker,
     FakeFirestore,
+    FakePush,
     FakeWhisper,
     HearsEverywhere,
     ScriptedWhisper,
@@ -85,6 +86,12 @@ def wait_until_handled(websocket):
 
 def devices(client):
     return client.get("/devices", headers=AUTH).json()
+
+
+def pause(websocket):
+    """Pause on the phone: it says so in a heartbeat at once."""
+    websocket.send_json({"type": "heartbeat", "ts_ms": 1, "battery_pct": 80, "charging": True, "paused": True})
+    wait_until_handled(websocket)
 
 
 def eventually(condition, timeout_s=5):
@@ -232,12 +239,77 @@ def test_a_room_runs_one_voice_check_at_a_time(client, monkeypatch):
     assert while_running == 409
 
 
+def test_speech_after_a_pause_keeps_its_own_capture_time(classifier):
+    db = FakeFirestore()
+    sync = CloudSync(db, "maria")
+    start = now_ms() - 60_000
+    with hub_hearing(classifier, ScriptedWhisper("Aiuto!"), [], sync=sync) as client, phone(client) as websocket:
+        stream(websocket, start, [0, 0])
+        # Paused for 30 s: seq goes on from 2, but the capture time jumps ahead.
+        stream(websocket, start + 30_000, [0.5, 0, 0], first_seq=2)
+    sync.flush(10)
+
+    [path] = [path for path, _, merge in db.writes if "/alerts/help_word_" in path and not merge]
+    assert int(path.rsplit("_", 1)[1]) >= start + 32_000  # not start + 2 s, counted on from before the pause
+
+
+def test_a_check_the_family_asked_for_reports_its_answer(classifier, monkeypatch):
+    monkeypatch.setattr(server, "ANSWER_WAIT_S", 0.5)
+    sent = []
+    start = now_ms()
+    with hub_hearing(classifier, ScriptedWhisper("Sto bene"), sent) as client, phone(client) as websocket:
+        client.post("/ask", params={"room": "kitchen"}, headers=AUTH)
+        played(websocket, websocket.receive_json(), start, ended_after_s=0)
+        stream(websocket, start, [0.5, 0], first_seq=1)
+        eventually(lambda: sent)
+
+    assert sent == [sent[0]] and 'in the kitchen at' in sent[0] and 'was answered "sto bene"' in sent[0]
+
+
+def test_a_check_the_family_asked_for_reports_a_call_for_help_even_within_the_alert_limit(classifier, monkeypatch):
+    monkeypatch.setattr(server, "ANSWER_WAIT_S", 0.5)
+    sent = []
+    start = now_ms()
+    with hub_hearing(classifier, ScriptedWhisper("Aiuto!", "Aiuto!"), sent) as client, phone(client) as websocket:
+        [first_ask] = stream(websocket, start, [0.5, 0])  # a help word: alert, and the hub's own check
+        played(websocket, first_ask, start, ended_after_s=0)
+        eventually(lambda: client.hub.listeners["kitchen"].voice_check is None)  # nobody answered
+        client.post("/ask", params={"room": "kitchen"}, headers=AUTH)
+        played(websocket, websocket.receive_json(), start, ended_after_s=1.5)
+        stream(websocket, start, [0.5, 0], first_seq=2)  # "aiuto" again, within a minute of the alert
+        eventually(lambda: any("call for help" in text for text in sent))
+
+    assert sum("Help word" in text for text in sent) == 1  # the second one is inside the alert limit
+
+
+def test_a_check_the_family_asked_for_reports_no_answer(classifier, monkeypatch):
+    monkeypatch.setattr(server, "ANSWER_WAIT_S", 0.2)
+    sent = []
+    start = now_ms()
+    with hub_hearing(classifier, ScriptedWhisper(), sent) as client, phone(client) as websocket:
+        client.post("/ask", params={"room": "kitchen"}, headers=AUTH)
+        played(websocket, websocket.receive_json(), start, ended_after_s=0)
+        eventually(lambda: sent)
+
+    assert sent[0].startswith("Nonna Watch: No answer to the check-in question in the kitchen at")
+
+
+def test_ask_refuses_a_paused_room(client):
+    with phone(client) as websocket:
+        pause(websocket)
+        response = client.post("/ask", params={"room": "kitchen"}, headers=AUTH)
+        sent_to_phone = wait_until_handled(websocket)
+
+    assert response.status_code == 409 and "paused" in response.json()["detail"]
+    assert sent_to_phone == []
+
+
 # The voice check, end to end. Capture times start now, as with a real phone, so that the hub can tell
 # speech heard after it asked from speech before.
 
 
 @contextmanager
-def hub_hearing(classifier, whisper, sent, categorizer=None, sync=None, checker=None):
+def hub_hearing(classifier, whisper, sent, categorizer=None, sync=None, checker=None, push=None):
     hub = Hub(
         TOKEN,
         "test-hub",
@@ -247,10 +319,12 @@ def hub_hearing(classifier, whisper, sent, categorizer=None, sync=None, checker=
         checkin_language="it",
         sync=sync,
         checker=checker,
+        push=push,
     )
     if categorizer:
         hub.categorizer = categorizer
     with TestClient(create_app(hub)) as client:
+        client.hub = hub
         yield client
 
 
@@ -283,6 +357,23 @@ def test_a_reassuring_answer_after_a_help_word_sends_a_follow_up(classifier):
     assert ask["text"] == "Stai bene?" and ask["reason"] == "help_word"
     assert 'Help word "aiuto"' in sent[0]
     assert 'the answer to the check-in question was "sto bene"' in sent[1]
+
+
+def test_an_alert_rings_the_family_app_and_its_follow_up_replaces_it_quietly(classifier):
+    push = FakePush()
+    whisper = ScriptedWhisper("Aiuto!", "Stai bene?", "Sì, sto bene.")
+    start = now_ms()
+    with hub_hearing(classifier, whisper, [], push=push) as client, phone(client) as websocket:
+        [ask] = stream(websocket, start, [0.5, 0])
+        stream(websocket, start, [0.5, 0], first_seq=2)  # the question, heard by the phone's own mic
+        played(websocket, ask, start, ended_after_s=3)
+        stream(websocket, start, [0.5, 0], first_seq=4)
+        eventually(lambda: len(push.pushes) == 2)
+
+    alert, follow_up = push.pushes
+    assert alert["alertId"] == follow_up["alertId"] and alert["alertId"].startswith("help_word_kitchen_")
+    assert (alert["severity"], follow_up["severity"]) == ("alert", "notice")
+    assert 'Help word "aiuto"' in alert["message"] and '"sto bene"' in follow_up["message"]
 
 
 def thud_then_ask(websocket, start):
@@ -342,6 +433,18 @@ def test_a_thud_alerts_when_the_phone_cannot_ask(classifier, monkeypatch):
         thud_then_ask(websocket, start)
         eventually(lambda: sent)
 
+    assert "possible fall" in sent[0] and "could not ask the check-in question" in sent[0]
+
+
+def test_a_thud_in_a_paused_room_alerts_at_once_without_asking(classifier):
+    sent = []
+    start = now_ms()
+    with hub_hearing(classifier, ScriptedWhisper(), sent, ThudInWindows(1)) as client, phone(client) as websocket:
+        pause(websocket)  # first here, so the order is certain; really, audio sent just before a pause
+        asks = stream(websocket, start, [0] * 11)
+        eventually(lambda: sent)  # well before the 20 s that an unanswered ask would take
+
+    assert asks == []
     assert "possible fall" in sent[0] and "could not ask the check-in question" in sent[0]
 
 
@@ -433,6 +536,17 @@ def test_a_routine_finding_without_an_answer_is_reported_and_sent(classifier, mo
     assert sent == [finding.message]
 
 
+def test_a_routine_alert_also_rings_the_family_app(classifier, monkeypatch):
+    monkeypatch.setattr(server, "ROUTINE_EVERY_S", 0.05)
+    finding = routine_finding("long_silence", "")
+    push = FakePush()
+    with hub_hearing(classifier, ScriptedWhisper(), [], checker=FakeChecker(finding), push=push):
+        eventually(lambda: push.pushes)
+
+    [pushed] = push.pushes
+    assert (pushed["alertId"], pushed["type"], pushed["room"]) == (finding.alert_id, "long_silence", "")
+
+
 def test_a_silent_home_with_no_phone_to_ask_is_reported_at_once(classifier, monkeypatch):
     monkeypatch.setattr(server, "ROUTINE_EVERY_S", 0.05)
     checker = FakeChecker(routine_finding("long_silence", ""))
@@ -441,6 +555,30 @@ def test_a_silent_home_with_no_phone_to_ask_is_reported_at_once(classifier, monk
         eventually(lambda: sent)
 
     assert checker.reported == [("long_silence", "", None)]
+
+
+def test_a_routine_alert_another_checker_already_stored_is_not_sent_again(classifier, monkeypatch):
+    monkeypatch.setattr(server, "ROUTINE_EVERY_S", 0.05)
+    checker = FakeChecker(routine_finding("long_silence", ""), stored_elsewhere=True)
+    sent = []
+    with hub_hearing(classifier, ScriptedWhisper(), sent, checker=checker):
+        eventually(lambda: checker.reported)
+        time.sleep(0.2)  # time enough for a Telegram message to go out, if it were sent
+
+    assert sent == []
+
+
+def test_a_routine_finding_in_a_paused_room_is_neither_asked_nor_reported(classifier, monkeypatch, capsys):
+    monkeypatch.setattr(server, "ROUTINE_EVERY_S", 0.05)
+    checker = FakeChecker()
+    sent = []
+    with hub_hearing(classifier, ScriptedWhisper(), sent, checker=checker) as client, phone(client) as websocket:
+        pause(websocket)
+        checker.findings.append(routine_finding("routine_missing", "kitchen"))  # found once the hub knows
+        wait_for_line(capsys, "routine_missing: paused, not reported")
+        sent_to_phone = wait_until_handled(websocket)
+
+    assert (checker.reported, sent, sent_to_phone) == ([], [], [])
 
 
 def stored_events(db):
@@ -537,3 +675,98 @@ def test_a_routine_finding_waits_while_the_rooms_phone_is_busy(classifier, monke
             time.sleep(0.3)  # several routine runs
 
     assert (checker.reported, sent) == ([], [])
+
+
+# The home's settings from the family app (E8), as Firestore sends them while the hub runs.
+
+RECORDING = {"mime": "audio/mp4", "base64": "AAAAIGZ0eXBNNEEg", "recordedAt": datetime(2026, 11, 29, 1, 0, tzinfo=UTC)}
+
+
+def test_a_phone_gets_the_familys_recording_when_it_changes_and_after_welcome(classifier):
+    db = FakeFirestore()
+    with hub_hearing(classifier, ScriptedWhisper(), [], sync=CloudSync(db, "maria")) as client:
+        with phone(client) as kitchen:
+            db.change("homes/maria", {"languages": ["it"], "checkInClip": RECORDING})
+            recorded = kitchen.receive_json()
+            db.change("homes/maria", {"languages": ["it"]})  # the family deleted the recording
+            deleted = kitchen.receive_json()
+            db.change("homes/maria", {"languages": ["it"], "checkInClip": RECORDING})
+            kitchen.receive_json()
+            with phone(client, room="bedroom") as bedroom:
+                after_welcome = bedroom.receive_json()
+
+    expected_id = str(int(RECORDING["recordedAt"].timestamp() * 1000))
+    assert (recorded["type"], recorded["clip_id"], recorded["data_b64"]) == ("checkin_clip", expected_id, "AAAAIGZ0eXBNNEEg")
+    assert deleted == {"type": "checkin_clip", "clip_id": None}
+    assert after_welcome["clip_id"] == expected_id
+
+
+def test_a_language_the_family_adds_is_listened_for_at_once(classifier):
+    db = FakeFirestore()
+    sent = []
+    whisper = FakeWhisper({"it": "", "hi": "बचाओ"})
+    with hub_hearing(classifier, whisper, sent, sync=CloudSync(db, "maria")) as client, phone(client) as websocket:
+        db.change("homes/maria", {"languages": ["it", "hi"]})
+        eventually(lambda: client.hub.home is not None)
+        stream(websocket, now_ms(), [0.5, 0])
+        eventually(lambda: sent)
+
+    assert 'Help word "बचाओ"' in sent[0]
+
+
+def test_the_homes_own_fine_words_settle_a_voice_check(classifier, monkeypatch, capsys):
+    monkeypatch.setattr(server, "ANSWER_WAIT_S", 0.5)
+    db = FakeFirestore()
+    sent = []
+    start = now_ms()
+    sync = CloudSync(db, "maria")
+    with hub_hearing(classifier, ScriptedWhisper("Tranquillo"), sent, ThudInWindows(1), sync) as client:
+        with phone(client) as websocket:
+            db.change("homes/maria", {"languages": ["it"], "fineWords": {"it": ["tranquillo"]}})
+            assert websocket.receive_json() == {"type": "checkin_clip", "clip_id": None}  # the first settings
+            ask = thud_then_ask(websocket, start)
+            played(websocket, ask, start, ended_after_s=10.5)
+            stream(websocket, start, [0.5, 0], first_seq=11)
+            wait_for_line(capsys, "CHECK        thud: fine tranquillo")
+
+    assert sent == []
+
+
+def test_languages_given_on_the_command_line_win_over_the_homes(classifier):
+    hub = Hub(TOKEN, "test-hub", classifier, lambda: None, fixed_languages=["it", "en", "hi"])
+
+    settings = hub.read_home({"languages": ["it"], "helpWords": {"it": ["aiuto"]}})
+
+    assert settings.languages == ("it", "en", "hi") and settings.help_words["it"] == ("aiuto",)
+
+
+def test_a_phone_that_connects_after_the_recording_was_deleted_is_told_so(classifier):
+    db = FakeFirestore()
+    with hub_hearing(classifier, ScriptedWhisper(), [], sync=CloudSync(db, "maria")) as client:
+        db.change("homes/maria", {"languages": ["it"]})
+        eventually(lambda: client.hub.home is not None)
+        with phone(client) as websocket:
+            after_welcome = wait_until_handled(websocket)
+
+    assert after_welcome == [{"type": "checkin_clip", "clip_id": None}]
+
+
+def test_a_routine_finding_is_not_reported_when_the_phone_pauses_as_it_is_asked(classifier, monkeypatch, capsys):
+    monkeypatch.setattr(server, "ROUTINE_EVERY_S", 0.05)
+    checker = FakeChecker(routine_finding("routine_missing", "kitchen"))
+    sent = []
+    with hub_hearing(classifier, ScriptedWhisper(), sent, checker=checker) as client, phone(client) as websocket:
+        ask = websocket.receive_json()
+        websocket.send_json({"type": "ask_played", "ask_id": ask["ask_id"], "ok": False, "reason": "paused"})
+        wait_for_line(capsys, "routine_missing: paused, not reported")
+
+    assert (checker.reported, sent) == ([], [])
+
+
+def test_a_thud_just_before_a_pause_is_not_followed_up_after_it(classifier):
+    start = now_ms() - 60_000
+    with hub_hearing(classifier, ScriptedWhisper(), [], ThudInWindows(1)) as client, phone(client) as websocket:
+        stream(websocket, start, [0, 0])  # a thud, then she pauses the phone
+        asks = stream(websocket, start + 30_000, [0] * 11, first_seq=2)  # resumed 30 s later, all quiet
+
+    assert asks == []

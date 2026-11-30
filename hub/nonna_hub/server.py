@@ -10,13 +10,14 @@ import contextlib
 import secrets
 import socket
 import time
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass, field, replace
 from importlib.metadata import version
 
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from google.cloud.firestore_v1.watch import Watch
 from nonna_cloud.checks import Checker
 from nonna_cloud.routine import Finding
 from pydantic import ValidationError
@@ -26,6 +27,7 @@ from nonna_hub.audio import SAMPLE_RATE, WindowSlicer
 from nonna_hub.categories import Categorizer
 from nonna_hub.events import Event, EventMerger
 from nonna_hub.help_words import DEFAULT_HELP_WORDS
+from nonna_hub.home import DEFAULT_LANGUAGES, HomeSettings, clip_message, read_home
 from nonna_hub.protocol import (
     CLOSE_BAD_HELLO,
     CLOSE_REPLACED,
@@ -40,8 +42,9 @@ from nonna_hub.protocol import (
     parse_frame,
     parse_message,
 )
-from nonna_hub.cloud_sync import CloudSync, listener_id, timestamp
-from nonna_hub.rules import CHECK_AFTER, CHECK_FIRST, Alert, RoomRules, follow_up_message
+from nonna_hub.cloud_sync import CloudSync, alert_id, listener_id, severity, timestamp
+from nonna_hub.push import FamilyPush
+from nonna_hub.rules import CHECK_AFTER, CHECK_FIRST, Alert, RoomRules, check_result_message, follow_up_message
 from nonna_hub.sound import HOP_SAMPLES, SoundClassifier
 from nonna_hub.speech import SpeechListener, Transcriber, Utterance
 from nonna_hub.telegram import Telegram, TelegramError
@@ -55,6 +58,8 @@ from nonna_hub.voice_check import (
 )
 
 HELLO_TIMEOUT_S = 10
+FRAME_MS = 1_000  # each frame holds one second of audio (docs/api-contract.md)
+GAP_MS = 1_000  # a frame captured this much later than the audio before it ended: audio is missing
 OFFLINE_AFTER_MS = 5 * 60_000  # CONTEXT.md section 4: no heartbeat from a listener for 5 min
 HEARTBEAT_MS = 5 * 60_000  # the hub's Firestore heartbeats, which the cloud and the family app read
 WATCH_EVERY_S = 30
@@ -76,6 +81,7 @@ class Listener:
     voice_check: VoiceCheck | None = None  # at most one check per room at a time
     connected_since_ms: int = field(default_factory=now_ms)
     next_seq: int = 0
+    next_capture_ms: int | None = None  # when the next frame's audio should start, if the audio is unbroken
     last_frame_ms: int | None = None
     frames_received: int = 0
     frames_missing: int = 0
@@ -98,6 +104,8 @@ class Hub:
         checkin_language: str = "en",
         sync: CloudSync | None = None,
         checker: Checker | None = None,
+        push: FamilyPush | None = None,
+        fixed_languages: Sequence[str] | None = None,
     ):
         self._token = token.encode()
         self.hub_id = hub_id
@@ -107,6 +115,9 @@ class Hub:
         self._send_alert = send_alert
         self._sync = sync
         self._checker = checker
+        self._push = push
+        self._fixed_languages = tuple(fixed_languages) if fixed_languages else None  # set with --languages
+        self.home: HomeSettings | None = None  # the family app's settings, once Firestore has sent them
         self._findings_done: set[str] = set()  # alert ids answered fine or sent, so not asked again
         self._heartbeat_ms = 0  # when the hub last wrote its heartbeats
         self._question = QUESTIONS[checkin_language]
@@ -138,6 +149,8 @@ class Hub:
                 EventMerger(self.classifier.window_ms),
                 self._new_speech_listener(),
             )
+            if self.home:
+                listener.speech.use(self.home.languages, self.home.help_words)
             self.listeners[hello.room] = listener
             await websocket.send_json(
                 {
@@ -145,9 +158,11 @@ class Hub:
                     "protocol": PROTOCOL_VERSION,
                     "hub_id": self.hub_id,
                     "hub_time_ms": now_ms(),
-                    "paused": False,  # the family's pause arrives with the Firestore sync (E8)
+                    "paused": False,  # the schema has no family pause yet; the phone's own pause wins (D46)
                 }
             )
+            if self.home:  # clip_id null too: a recording deleted while this phone was away
+                await websocket.send_json(clip_message(self.home.clip))
             phone = hello.device_model or "unknown phone"
             print(f"{hello.room:<12} connected: {phone}, app {hello.app_version or '?'}")
             self._heard_from(hello.room)
@@ -185,24 +200,77 @@ class Hub:
         reason: str = "manual",
         detected: tuple[int, int] | None = None,
     ) -> VoiceCheck:
-        """Have the phone ask "Are you okay?", then wait for the answer in the background."""
+        """Have the phone ask "Are you okay?", then wait for the answer in the background.
+
+        A paused phone is not asked: its microphone is off, so it could not hear the answer.
+        """
         text, lang = self._question
         check = VoiceCheck(f"{listener.room}-{now_ms()}", alert.kind if alert else reason, alert, alert_sent, detected)
+        if self.home:
+            check.fine_words = self.home.fine_words
         listener.voice_check = check
-        try:
-            ask = {"type": "ask", "ask_id": check.ask_id, "reason": check.reason, "text": text, "lang": lang}
-            await listener.websocket.send_json(ask)
-        except PHONE_GONE:
-            listener.voice_check = None
-            raise
-        print(f"{listener.room:<12} asked: {text}")
+        if listener.paused:
+            # The reply a paused phone itself sends when an ask reaches it (docs/api-contract.md).
+            check.played.set_result(AskPlayed(type="ask_played", ask_id=check.ask_id, ok=False, reason="paused"))
+            print(f"{listener.room:<12} not asked: the phone is paused")
+        else:
+            try:
+                ask = {"type": "ask", "ask_id": check.ask_id, "reason": check.reason, "text": text, "lang": lang}
+                await listener.websocket.send_json(ask)
+            except PHONE_GONE:
+                listener.voice_check = None
+                raise
+            print(f"{listener.room:<12} asked: {text}")
         self._in_background(self._finish_voice_check(listener, check))
         return check
 
+    def watch_home(self) -> Watch | None:
+        """Follow homes/{id} while the hub runs (E8). Firestore calls back from its own thread."""
+        if not self._sync:
+            return None
+        loop = asyncio.get_running_loop()
+
+        def on_snapshot(documents: list, _changes: list, _read_time: object) -> None:
+            if not (documents and documents[0].exists):
+                return
+            try:
+                settings = self.read_home(documents[0].to_dict() or {})
+            except Exception as error:  # an error here would end Firestore's watch until the hub restarts
+                print(f"Home settings not applied: {error}")
+                return
+            loop.call_soon_threadsafe(self._in_background, self.apply_home(settings))
+
+        return self._sync.db.collection("homes").document(self._sync.home_id).on_snapshot(on_snapshot)
+
+    def read_home(self, home: dict) -> HomeSettings:
+        settings = read_home(home, self._fixed_languages or DEFAULT_LANGUAGES)
+        return replace(settings, languages=self._fixed_languages) if self._fixed_languages else settings
+
+    async def apply_home(self, settings: HomeSettings) -> None:
+        """Use the home's languages, help words, fine words and recording from now on."""
+        before, self.home = self.home, settings
+        if settings == before:
+            return  # another field of the home changed, such as a contact
+        self._question = QUESTIONS[settings.languages[0]]
+        for listener in self.listeners.values():
+            listener.speech.use(settings.languages, settings.help_words)
+        recording = "yes" if settings.clip else "no, the phone speaks the question"
+        print(f"Home settings: languages {', '.join(settings.languages)}; family recording of the question: {recording}")
+        if before and settings.clip == before.clip:
+            return  # the phones already have this recording
+        # The first settings go to every phone, so one that connected earlier also drops a deleted recording.
+        for listener in list(self.listeners.values()):
+            if self.home.clip != settings.clip:
+                return  # a newer change with another recording arrived meanwhile, and sends that one
+            with contextlib.suppress(*PHONE_GONE):
+                await listener.websocket.send_json(clip_message(settings.clip))
+
     async def stop(self) -> None:
-        """Give the queued Firestore writes a few seconds when the hub stops; offline, they are lost."""
+        """Give the queued Firestore writes and pushes a few seconds when the hub stops; offline, they are lost."""
         if self._sync:
             await asyncio.to_thread(self._sync.flush, 5)
+        if self._push:
+            await asyncio.to_thread(self._push.flush, 5)
 
     def devices(self) -> list[dict]:
         return [
@@ -251,12 +319,21 @@ class Hub:
             await send_error(listener.websocket, "bad_frame", message)
             return
         capture_ms, seq, samples = parse_frame(frame)
-        if seq != listener.next_seq:
-            # Frames were skipped, so the audio is no longer continuous: start the windows afresh.
+        skipped = seq != listener.next_seq
+        # After a pause seq simply goes on, but the capture time jumps ahead by the length of the pause.
+        resumed = listener.next_capture_ms is not None and capture_ms - listener.next_capture_ms > GAP_MS
+        if skipped or resumed:
+            # The audio is broken here. Write down speech cut off by the gap, then start afresh, so that
+            # times after the gap are not counted on from audio before it.
             listener.frames_missing += max(0, seq - listener.next_seq)
             listener.slicer = self._new_slicer()
-            listener.speech.reset()
+            for said in await asyncio.to_thread(listener.speech.flush):
+                await self._on_speech(listener, said)
+            if resumed and not skipped:
+                # A pause someone chose. Lost frames keep the thud timer: they may hide a real fall.
+                listener.rules.resumed()
         listener.next_seq = seq + 1
+        listener.next_capture_ms = capture_ms + FRAME_MS
         listener.frames_received += 1
         listener.last_frame_ms = now_ms()
 
@@ -323,7 +400,10 @@ class Hub:
             listener.rules.reassured(check.alert.kind)
 
         if check.alert is None:
-            return  # asked for through POST /ask: the line above is the whole result
+            if check.reason == "manual":  # asked for through POST /ask, such as the family's /ask in Telegram
+                result = check_result_message(listener.room, check.sent_ms, outcome, detail)
+                self._deliver_later(listener.room, check.sent_ms, result)
+            return  # a routine check: _on_finding decides what to report
         if not check.alert_sent:
             if outcome != "fine":
                 self._raise_alert(listener, replace(check.alert, check_outcome=outcome), detected=check.detected)
@@ -334,6 +414,9 @@ class Hub:
             message = follow_up_message(check.alert, listener.room, detail)
             stored["followUp"] = message
             self._deliver_later(listener.room, check.alert.at_ms, message)
+            self._push_alert(listener.room, check.alert, message, quietly=True)  # replaces the ringing one
+        else:
+            self._push_alert(listener.room, replace(check.alert, check_outcome=outcome))
         self._update_alert(listener.room, check.alert, stored)
 
     async def watch_listeners(self) -> None:
@@ -365,6 +448,10 @@ class Hub:
         voice_result = await self._ask_about(finding) if finding.voice_check else None
         if voice_result == "busy":
             return  # asked on the next run instead of reported without asking
+        if voice_result == "paused":
+            # No routine or silence alert for a paused room (docs/api-contract.md, Pause); asked once resumed.
+            print(f"{place:<12} {clock(now_ms())}   CHECK        {finding.type}: paused, not reported")
+            return
         self._findings_done.add(finding.alert_id)
         if voice_result == "fine":
             print(f"{place:<12} {clock(now_ms())}   CHECK        {finding.type}: fine, not reported")
@@ -372,37 +459,48 @@ class Hub:
         at_ms = int(finding.time.timestamp() * 1000)
         after_check = f" after the check: {voice_result}" if voice_result else ""
         print(f"{place:<12} {clock(at_ms)}   ALERT        {finding.type}{after_check}")
-        self._deliver_later(place, at_ms, finding.message)  # the family hears it even if Firestore is down
         try:
-            await asyncio.to_thread(self._checker.report, finding, voice_result)
-        except Exception as error:
+            # Stored before it is sent: None means another checker, such as B's command, reported it first.
+            if await asyncio.to_thread(self._checker.report, finding, voice_result) is None:
+                print(f"{place:<12} {clock(at_ms)}   NOT SENT     {finding.alert_id}: already reported elsewhere")
+                return
+        except Exception as error:  # sent all the same: the family must hear it even when Firestore is down
             print(f"{place:<12} {clock(at_ms)}   NOT STORED   {finding.alert_id}: {error}")
+        self._deliver_later(place, at_ms, finding.message)
+        if self._push:
+            self._push.push(finding.alert_id, finding.type, finding.severity, finding.room, finding.message, at_ms)
 
     async def _ask_about(self, finding: Finding) -> str | None:
         """Ask in the finding's room, or in every room when the whole home is silent. Help anywhere wins.
 
-        None means no phone to ask through; "busy" means every phone is already in another check.
+        None means no phone to ask through; "paused" means every phone there is paused; "busy" means
+        every phone that is listening is already in another check.
         """
         rooms = [finding.room] if finding.room else list(self.listeners)
         phones = [self.listeners[room] for room in rooms if room in self.listeners]
         if not phones:
             return None
-        askers = [listener for listener in phones if listener.voice_check is None]
+        listening = [listener for listener in phones if not listener.paused]
+        if not listening:
+            return "paused"
+        askers = [listener for listener in listening if listener.voice_check is None]
         if not askers:
             return "busy"
         outcomes = await asyncio.gather(*(self._ask_and_wait(listener, finding.type) for listener in askers))
         for outcome in ("help", "fine"):
             if outcome in outcomes:
                 return outcome
-        return outcomes[0]
+        unanswered = [outcome for outcome in outcomes if outcome != "paused"]
+        return unanswered[0] if unanswered else "paused"
 
     async def _ask_and_wait(self, listener: Listener, reason: str) -> str:
+        """The check's outcome, or "paused" when the phone was paused as the question reached it."""
         try:
             check = await self.start_voice_check(listener, reason=reason)
         except PHONE_GONE:
             return "not_played"
-        outcome, _detail = await check.done
-        return outcome
+        outcome, detail = await check.done
+        return "paused" if (outcome, detail) == ("not_played", "paused") else outcome
 
     def _write_heartbeats(self) -> None:
         """devices/hub, which the cloud watches to notice a dead hub, and one document per room's phone."""
@@ -442,6 +540,7 @@ class Hub:
             self._sync.alert(room, alert, voice_check=None, timings=None)
             self._sync.device(listener_id(room), {"online": alert.kind == "back_online"})
         self._deliver_later(room, alert.at_ms, alert.message(room))
+        self._push_alert(room, alert)
 
     def _raise_alert(
         self,
@@ -463,6 +562,13 @@ class Hub:
             voice_check = alert.check_outcome or ("pending" if checking else None)
             self._sync.alert(listener.room, alert, voice_check, timings)
         self._deliver_later(listener.room, alert.at_ms, alert.message(listener.room), timed_alert=alert)
+        self._push_alert(listener.room, alert)
+
+    def _push_alert(self, room: str, alert: Alert, message: str = "", quietly: bool = False) -> None:
+        """Ring the family app (D48). The same alert pushed again replaces its notification."""
+        if self._push:
+            level = "notice" if quietly else severity(alert.kind)
+            self._push.push(alert_id(room, alert), alert.kind, level, room, message or alert.message(room), alert.at_ms)
 
     def _update_alert(self, room: str, alert: Alert, fields: dict) -> None:
         if self._sync:
@@ -532,7 +638,10 @@ def create_app(hub: Hub) -> FastAPI:
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
         watchers = [asyncio.create_task(hub.watch_listeners()), asyncio.create_task(hub.watch_routines())]
+        home = hub.watch_home()
         yield
+        if home:
+            home.unsubscribe()
         for watcher in watchers:
             watcher.cancel()
         await hub.stop()
@@ -558,6 +667,9 @@ def create_app(hub: Hub) -> FastAPI:
         listener = hub.listeners.get(room)
         if listener is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, f"no listener is connected in {room}")
+        if listener.paused:
+            message = f"the {room} listener is paused, so it could not hear an answer"
+            raise HTTPException(status.HTTP_409_CONFLICT, message)
         if listener.voice_check:
             raise HTTPException(status.HTTP_409_CONFLICT, f"a voice check is already running in {room}")
         try:
@@ -576,30 +688,41 @@ def serve(
     token: str,
     hub_id: str,
     port: int,
-    languages: list[str],
+    languages: list[str] | None,
     telegram: Telegram | None,
     sync: CloudSync | None,
+    push: FamilyPush | None,
     routine_checks: bool = False,
 ) -> None:
+    """languages: from --languages, which then win over the home's; None follows the home (E8)."""
     transcriber = Transcriber()
+    first_languages = languages or list(DEFAULT_LANGUAGES)
     hub = Hub(
         token,
         hub_id,
         SoundClassifier(),
-        lambda: SpeechListener(transcriber, languages, DEFAULT_HELP_WORDS),
+        lambda: SpeechListener(transcriber, first_languages, DEFAULT_HELP_WORDS),
         send_alert=telegram.send if telegram else None,
-        checkin_language=languages[0],
+        checkin_language=first_languages[0],
         sync=sync,
         checker=Checker(sync.db, sync.home_id) if sync and routine_checks else None,
+        push=push,
+        fixed_languages=languages,
     )
     print(f"Phones connect to ws://{lan_address()}:{port}/ws/listener with HUB_TOKEN from hub/.env")
-    print(f"Listening for help words in: {', '.join(languages)}. Check-in question: {QUESTIONS[languages[0]][0]}")
+    question = QUESTIONS[first_languages[0]][0]
+    print(f"Listening for help words in: {', '.join(first_languages)}. Check-in question: {question}")
+    if sync:
+        print(f"Languages, help and fine words and the recorded question follow the family app (homes/{sync.home_id})")
+        if languages:
+            print("--languages is set, so Whisper keeps those languages whatever the family app says")
     if telegram:
         print("Alerts go to the Telegram group in TELEGRAM_CHAT_ID")
     else:
         print("Telegram is not set up, so alerts only appear here (see hub/README.md)")
     if sync:
         print(f"Events, alerts and heartbeats go to Firestore under homes/{sync.home_id}")
+        print("Alerts also ring the family app on the phones of the home's members")
     else:
         print("Firestore is not set up, so nothing is stored in the cloud (see hub/README.md)")
     if routine_checks:
