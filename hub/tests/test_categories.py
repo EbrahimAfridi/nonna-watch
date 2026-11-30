@@ -33,3 +33,11 @@ def test_silence_and_scores_below_a_threshold_are_dropped(labels):
     scores = scores_with(labels, {"Toilet flush": 0.75, "Speech": 0.375, "Silence": 0.75})
 
     assert [detection.category for detection in Categorizer(labels).detect(scores)] == ["toilet"]
+
+
+def test_the_homes_min_confidence_moves_only_categories_without_their_own_threshold(labels):
+    categorizer = Categorizer(labels)
+    categorizer.min_confidence = 0.8  # minConfidence 0.8
+    scores = scores_with(labels, {"Screaming": 0.5, "Thump, thud": 0.25})
+
+    assert [detection.category for detection in categorizer.detect(scores)] == ["thud"]  # tuned to 0.2

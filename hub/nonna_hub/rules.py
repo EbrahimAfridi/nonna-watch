@@ -87,6 +87,9 @@ class RoomRules:
     """One room's rules: per-window detections and help words in, alerts out."""
 
     def __init__(self):
+        # The home's settings may change these while the hub runs (E8).
+        self.thud_silence_ms = THUD_SILENCE_MS
+        self.water_notice_ms = WATER_NOTICE_MS
         self._last_alert_ms: dict[str, int] = {}
         self._thud_ms: int | None = None  # a thud still waiting to see whether anyone moves
         self._water_since_ms = 0
@@ -113,7 +116,7 @@ class RoomRules:
         elif self._thud_ms is not None:
             if heard & SIGNS_OF_LIFE:
                 self._thud_ms = None
-            elif window_ms - self._thud_ms >= THUD_SILENCE_MS:
+            elif window_ms - self._thud_ms >= self.thud_silence_ms:
                 thud_ms, self._thud_ms = self._thud_ms, None
                 return self._alert("thud", thud_ms)
         return []
@@ -125,7 +128,7 @@ class RoomRules:
         if self._water_last_ms is None or window_ms - self._water_last_ms > WATER_GAP_MS:
             self._water_since_ms, self._water_noticed = window_ms, False
         self._water_last_ms = window_ms
-        if self._water_noticed or window_ms - self._water_since_ms < WATER_NOTICE_MS:
+        if self._water_noticed or window_ms - self._water_since_ms < self.water_notice_ms:
             return []
         self._water_noticed = True
         return [Alert("water_running", self._water_since_ms)]

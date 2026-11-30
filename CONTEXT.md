@@ -201,8 +201,8 @@ only hard rule is that a milestone is not "done" until the test for it passes on
   Done: one listener per room (E4), smoke alarm (E5), a gentle notice after 20 min of running
   water, and the home's settings: `serve` follows `homes/{id}` live (languages, help and fine
   words, the family's recorded question sent to every phone as `checkin_clip`, D49); malformed
-  settings fall back to the defaults; `--languages` overrides the languages. The thresholds in
-  `settings` are not read yet (the defaults equal them).
+  settings fall back to the defaults; `--languages` overrides the languages. The times in
+  `settings` apply too (D57); `mode` and the routine settings are B's checks' own.
 - E9. If no billing (section 11): the routine / long-silence / offline checks as a 15-minute loop
   inside the hub, using B's logic. Offline done, in either billing path: a room that sends nothing
   for 5 min alerts once, and again when it is back (D29). Routine and long silence done with B's
