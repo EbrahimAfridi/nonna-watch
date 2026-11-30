@@ -246,7 +246,7 @@ Codes: `bad_hello`, `bad_frame`, `bad_message`. For logging; only `bad_hello` is
 3. The phone sends `ask_played` with `started_ms` and `ended_ms`.
 4. The hub ignores everything heard between sending `ask` and `ended_ms`, because the question
    itself may contain a help word ("hai bisogno di aiuto?") or a fine word ("stai bene?"). It then
-   listens for 30 s after `ended_ms`.
+   listens for 30 s after `ended_ms` (the home's `voiceCheckSeconds`).
 5. "Sto bene" / "I'm fine": logged, no alert. A help word, or no answer at all: the family is
    alerted.
 6. No `ask_played` within 20 s of `ask`: the hub treats the check as failed and alerts the family.

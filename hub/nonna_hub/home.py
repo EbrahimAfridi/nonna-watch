@@ -12,10 +12,14 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
+from nonna_hub.categories import MIN_CONFIDENCE
 from nonna_hub.help_words import DEFAULT_HELP_WORDS, LANGUAGES
-from nonna_hub.voice_check import FINE_WORDS
+from nonna_hub.rules import THUD_SILENCE_MS, WATER_NOTICE_MS
+from nonna_hub.voice_check import ANSWER_WINDOW_MS, FINE_WORDS
 
 DEFAULT_LANGUAGES = ("it", "en")  # without Firestore, or for a home that lists none
+OFFLINE_AFTER_MS = 5 * 60_000  # CONTEXT.md section 4: no heartbeat from a listener for 5 min
+HEARTBEAT_MS = 5 * 60_000  # the hub's Firestore heartbeats, which the cloud and the family app read
 MAX_WORDS = 50  # per language
 MAX_WORD_CHARS = 60
 MAX_CLIP_CHARS = 300_000  # the contract caps a clip at 200 KB, about 270 KB as base64
@@ -30,11 +34,36 @@ class CheckInClip:
 
 
 @dataclass(frozen=True)
+class Thresholds:
+    """The times and thresholds of the home's `settings` map, in the hub's units."""
+
+    min_confidence: float = MIN_CONFIDENCE
+    thud_silence_ms: int = THUD_SILENCE_MS
+    answer_window_ms: int = ANSWER_WINDOW_MS
+    offline_after_ms: int = OFFLINE_AFTER_MS
+    heartbeat_ms: int = HEARTBEAT_MS
+    water_notice_ms: int = WATER_NOTICE_MS
+
+
+# The settings the hub uses: key -> (Thresholds field, hub units per setting unit, lowest, highest).
+# B's routine checks read the others (longSilenceMinutes, routine...) themselves.
+SETTINGS = {
+    "minConfidence": ("min_confidence", 1, 0.05, 0.95),
+    "thudSilenceSeconds": ("thud_silence_ms", 1000, 3, 120),
+    "voiceCheckSeconds": ("answer_window_ms", 1000, 10, 120),
+    "offlineMinutes": ("offline_after_ms", 60_000, 1, 60),
+    "heartbeatMinutes": ("heartbeat_ms", 60_000, 1, 30),
+    "waterRunningMinutes": ("water_notice_ms", 60_000, 5, 240),
+}
+
+
+@dataclass(frozen=True)
 class HomeSettings:
     languages: tuple[str, ...]
     help_words: Mapping[str, tuple[str, ...]]  # for every language, so one added later has words at once
     fine_words: Mapping[str, tuple[str, ...]]
     clip: CheckInClip | None
+    thresholds: Thresholds = Thresholds()
 
 
 def read_home(home: dict, fallback_languages: Iterable[str]) -> HomeSettings:
@@ -45,7 +74,30 @@ def read_home(home: dict, fallback_languages: Iterable[str]) -> HomeSettings:
         words_by_language(home.get("helpWords"), DEFAULT_HELP_WORDS),
         words_by_language(home.get("fineWords"), FINE_WORDS),
         read_clip(home.get("checkInClip")),
+        read_thresholds(home.get("settings")),
     )
+
+
+def read_thresholds(saved: object) -> Thresholds:
+    """The home's times and thresholds; one that is missing, not a number or out of range keeps its default."""
+    saved = saved if isinstance(saved, dict) else {}
+    values = {}
+    for key, (name, unit, lowest, highest) in SETTINGS.items():
+        value = saved.get(key)
+        if isinstance(value, int | float) and not isinstance(value, bool) and lowest <= value <= highest:
+            values[name] = value if unit == 1 else int(value * unit)
+    return Thresholds(**values)
+
+
+def custom_thresholds(thresholds: Thresholds) -> list[str]:
+    """The settings that differ from the defaults, as "thudSilenceSeconds 5", for the hub's console."""
+    defaults = Thresholds()
+    changed = []
+    for key, (name, unit, _lowest, _highest) in SETTINGS.items():
+        value = getattr(thresholds, name)
+        if value != getattr(defaults, name):
+            changed.append(f"{key} {value / unit:g}")
+    return changed
 
 
 def words_by_language(saved: object, defaults: Mapping[str, Iterable[str]]) -> dict[str, tuple[str, ...]]:

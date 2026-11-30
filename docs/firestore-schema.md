@@ -53,7 +53,7 @@ One document per person being looked after. `homeId` is short and readable, for 
 
 | Key | Type | Meaning |
 |---|---|---|
-| `minConfidence` | number [0.3] | The hub drops YAMNet labels below this. |
+| `minConfidence` | number [0.3] | The hub's threshold for sound categories without a tuned one of their own; thud (0.2), glass (0.15), speech and TV (0.6) keep theirs (D57). |
 | `thudSilenceSeconds` | number [10] | Silence after a thud before the voice check starts. |
 | `voiceCheckSeconds` | number [30] | How long to wait for an answer. |
 | `longSilenceMinutes` | number [45] | No sound for this long at an active hour → voice check. |

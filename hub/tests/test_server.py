@@ -770,3 +770,15 @@ def test_a_thud_just_before_a_pause_is_not_followed_up_after_it(classifier):
         asks = stream(websocket, start + 30_000, [0] * 11, first_seq=2)  # resumed 30 s later, all quiet
 
     assert asks == []
+
+
+def test_the_homes_thud_silence_setting_reaches_a_connected_phone(classifier):
+    db = FakeFirestore()
+    start = now_ms()
+    sync = CloudSync(db, "maria")
+    with hub_hearing(classifier, ScriptedWhisper(), [], ThudInWindows(1), sync) as client, phone(client) as websocket:
+        db.change("homes/maria", {"languages": ["it"], "settings": {"thudSilenceSeconds": 3}})
+        assert websocket.receive_json()["type"] == "checkin_clip"
+        asks = stream(websocket, start, [0] * 4)  # 10 s of silence would be needed without the setting
+
+    assert [ask["reason"] for ask in asks] == ["thud"]

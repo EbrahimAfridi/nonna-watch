@@ -2,7 +2,7 @@ import base64
 from datetime import UTC, datetime
 
 from nonna_hub.help_words import DEFAULT_HELP_WORDS, LANGUAGES
-from nonna_hub.home import MAX_CLIP_CHARS, clip_message, read_home
+from nonna_hub.home import MAX_CLIP_CHARS, Thresholds, clip_message, custom_thresholds, read_home
 from nonna_hub.voice_check import FINE_WORDS
 
 AUDIO = base64.b64encode(b"\x00\x00\x00\x20ftypM4A " + bytes(64)).decode()
@@ -56,3 +56,21 @@ def test_a_recording_that_is_not_usable_audio_is_left_out():
     for clip in unusable:
         assert read_home({"checkInClip": clip}, ("it",)).clip is None, clip
     assert clip_message(None) == {"type": "checkin_clip", "clip_id": None}
+
+
+def test_the_settings_map_becomes_the_hubs_times_and_thresholds():
+    saved = {"minConfidence": 0.4, "thudSilenceSeconds": 5, "voiceCheckSeconds": 45, "offlineMinutes": 2,
+             "heartbeatMinutes": 1, "waterRunningMinutes": 30, "longSilenceMinutes": 60}
+
+    thresholds = read_home({"settings": saved}, ("it",)).thresholds
+
+    assert thresholds == Thresholds(0.4, 5_000, 45_000, 120_000, 60_000, 1_800_000)
+    assert custom_thresholds(thresholds)[:2] == ["minConfidence 0.4", "thudSilenceSeconds 5"]
+
+
+def test_a_setting_that_is_missing_not_a_number_or_out_of_range_keeps_its_default():
+    saved = {"thudSilenceSeconds": "5", "voiceCheckSeconds": True, "offlineMinutes": 0, "waterRunningMinutes": 10_000}
+
+    assert read_home({"settings": saved}, ("it",)).thresholds == Thresholds()
+    assert read_home({"settings": "not a map"}, ("it",)).thresholds == Thresholds()
+    assert custom_thresholds(Thresholds()) == []

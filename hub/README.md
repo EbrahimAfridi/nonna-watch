@@ -126,9 +126,12 @@ Keep the service-account key outside the repository; B shares it privately.
 With Firestore, the hub also:
 
 - follows the home's settings from the family app while it runs (E8): Whisper's languages, the help
-  and fine words, and the family's own recording of the check-in question, which every phone gets
-  after it connects and whenever it changes. Missing or malformed settings fall back to the
-  defaults, so a setting can change a check but never switch one off.
+  and fine words, the family's own recording of the check-in question, which every phone gets
+  after it connects and whenever it changes, and the times in `settings`: `thudSilenceSeconds`,
+  `voiceCheckSeconds`, `offlineMinutes`, `heartbeatMinutes`, `waterRunningMinutes` and
+  `minConfidence` (for the sounds without a tuned threshold of their own; thud, glass, speech and
+  TV keep theirs). Missing, malformed or out-of-range settings fall back to the defaults, so a
+  setting can change a check but never switch one off.
 - rings the family app for every alert (D48): one push to each phone of each person in the home's
   `memberEmails` who signed in to the app, and again when the voice check result or follow-up
   comes, which replaces the notification.

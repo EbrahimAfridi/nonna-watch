@@ -15,7 +15,7 @@ from nonna_hub.rules import Alert
 from nonna_hub.speech import Utterance
 
 ASK_PLAYED_TIMEOUT_S = 20  # contract: no ask_played within 20 s means the check failed
-ANSWER_WINDOW_MS = 30_000  # contract: answers count for 30 s after the question ends
+ANSWER_WINDOW_MS = 30_000  # contract: answers count for 30 s after the question ends (voiceCheckSeconds)
 ANSWER_WAIT_S = 35  # those 30 s plus time for a late answer to get through Whisper
 ECHO_MARGIN_MS = 300  # speech starting this soon after the question may still be the question
 MAX_QUESTION_MS = 15_000  # the contract caps the recorded question at about 15 s
@@ -104,10 +104,11 @@ class VoiceCheck:
     answered: asyncio.Future = field(default_factory=new_future)
     done: asyncio.Future = field(default_factory=new_future)  # (outcome, detail) once the check is over
     fine_words: Mapping[str, Iterable[str]] = field(default_factory=lambda: FINE_WORDS)  # the home's (E8)
+    answer_window_ms: int = ANSWER_WINDOW_MS  # the home's voiceCheckSeconds (E8)
 
     def hear(self, said: Utterance) -> None:
         """Settle the check with the first speech after the question that says fine or help."""
-        if self.answered.done() or self.ended_ms is None or said.start_ms > self.ended_ms + ANSWER_WINDOW_MS:
+        if self.answered.done() or self.ended_ms is None or said.start_ms > self.ended_ms + self.answer_window_ms:
             return
         result = answer(said, self.fine_words)
         if result:

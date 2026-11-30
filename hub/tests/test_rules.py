@@ -112,3 +112,10 @@ def test_the_message_names_the_room_and_the_word():
     message = Alert("help_word", 0, "aiuto").message("living_room")
 
     assert message.startswith("Nonna Watch: Help word \"aiuto\" heard in the living room at ")
+
+
+def test_the_homes_thud_silence_setting_changes_the_wait():
+    rules = RoomRules()
+    rules.thud_silence_ms = 3_000  # thudSilenceSeconds 3
+
+    assert run_windows(rules, [heard("thud")] + [[]] * 6) == [Alert("thud", 0)]

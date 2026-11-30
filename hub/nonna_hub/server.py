@@ -27,7 +27,15 @@ from nonna_hub.audio import SAMPLE_RATE, WindowSlicer
 from nonna_hub.categories import Categorizer
 from nonna_hub.events import Event, EventMerger
 from nonna_hub.help_words import DEFAULT_HELP_WORDS
-from nonna_hub.home import DEFAULT_LANGUAGES, HomeSettings, clip_message, read_home
+from nonna_hub.home import (
+    DEFAULT_LANGUAGES,
+    HEARTBEAT_MS,
+    OFFLINE_AFTER_MS,
+    HomeSettings,
+    clip_message,
+    custom_thresholds,
+    read_home,
+)
 from nonna_hub.protocol import (
     CLOSE_BAD_HELLO,
     CLOSE_REPLACED,
@@ -50,6 +58,7 @@ from nonna_hub.speech import SpeechListener, Transcriber, Utterance
 from nonna_hub.telegram import Telegram, TelegramError
 from nonna_hub.voice_check import (
     ANSWER_WAIT_S,
+    ANSWER_WINDOW_MS,
     ASK_PLAYED_TIMEOUT_S,
     QUESTIONS,
     VoiceCheck,
@@ -60,8 +69,6 @@ from nonna_hub.voice_check import (
 HELLO_TIMEOUT_S = 10
 FRAME_MS = 1_000  # each frame holds one second of audio (docs/api-contract.md)
 GAP_MS = 1_000  # a frame captured this much later than the audio before it ended: audio is missing
-OFFLINE_AFTER_MS = 5 * 60_000  # CONTEXT.md section 4: no heartbeat from a listener for 5 min
-HEARTBEAT_MS = 5 * 60_000  # the hub's Firestore heartbeats, which the cloud and the family app read
 WATCH_EVERY_S = 30
 ROUTINE_EVERY_S = 15 * 60  # E9: B's routine and silence checks (cloud/), in billing Path B
 
@@ -150,7 +157,7 @@ class Hub:
                 self._new_speech_listener(),
             )
             if self.home:
-                listener.speech.use(self.home.languages, self.home.help_words)
+                self._follow_home(listener)
             self.listeners[hello.room] = listener
             await websocket.send_json(
                 {
@@ -208,6 +215,7 @@ class Hub:
         check = VoiceCheck(f"{listener.room}-{now_ms()}", alert.kind if alert else reason, alert, alert_sent, detected)
         if self.home:
             check.fine_words = self.home.fine_words
+            check.answer_window_ms = self.home.thresholds.answer_window_ms
         listener.voice_check = check
         if listener.paused:
             # The reply a paused phone itself sends when an ask reaches it (docs/api-contract.md).
@@ -252,10 +260,13 @@ class Hub:
         if settings == before:
             return  # another field of the home changed, such as a contact
         self._question = QUESTIONS[settings.languages[0]]
+        self.categorizer.min_confidence = settings.thresholds.min_confidence
         for listener in self.listeners.values():
-            listener.speech.use(settings.languages, settings.help_words)
+            self._follow_home(listener)
         recording = "yes" if settings.clip else "no, the phone speaks the question"
         print(f"Home settings: languages {', '.join(settings.languages)}; family recording of the question: {recording}")
+        if custom := custom_thresholds(settings.thresholds):
+            print(f"Home settings: {', '.join(custom)} (the rest as the defaults)")
         if before and settings.clip == before.clip:
             return  # the phones already have this recording
         # The first settings go to every phone, so one that connected earlier also drops a deleted recording.
@@ -264,6 +275,11 @@ class Hub:
                 return  # a newer change with another recording arrived meanwhile, and sends that one
             with contextlib.suppress(*PHONE_GONE):
                 await listener.websocket.send_json(clip_message(settings.clip))
+
+    def _follow_home(self, listener: Listener) -> None:
+        listener.speech.use(self.home.languages, self.home.help_words)
+        listener.rules.thud_silence_ms = self.home.thresholds.thud_silence_ms
+        listener.rules.water_notice_ms = self.home.thresholds.water_notice_ms
 
     async def stop(self) -> None:
         """Give the queued Firestore writes and pushes a few seconds when the hub stops; offline, they are lost."""
@@ -385,7 +401,9 @@ class Hub:
         try:
             played = await asyncio.wait_for(check.played, ASK_PLAYED_TIMEOUT_S)
             if played.ok:
-                outcome, detail = await asyncio.wait_for(check.answered, ANSWER_WAIT_S)
+                # The home's answer window, plus the usual time for a late answer to get through Whisper.
+                wait_s = ANSWER_WAIT_S + (check.answer_window_ms - ANSWER_WINDOW_MS) / 1000
+                outcome, detail = await asyncio.wait_for(check.answered, wait_s)
             else:
                 outcome, detail = "not_played", played.reason
         except TimeoutError:
@@ -422,11 +440,14 @@ class Hub:
     async def watch_listeners(self) -> None:
         """Every 30 s, report rooms whose phone went quiet; every 5 minutes, write the heartbeats."""
         while True:
+            # The home's offlineMinutes and heartbeatMinutes once Firestore has sent them (E8).
+            offline_after_ms = self.home.thresholds.offline_after_ms if self.home else OFFLINE_AFTER_MS
+            heartbeat_ms = self.home.thresholds.heartbeat_ms if self.home else HEARTBEAT_MS
             for room, heard_ms in self.last_heard_ms.items():
-                if room not in self._offline and now_ms() - heard_ms >= OFFLINE_AFTER_MS:
+                if room not in self._offline and now_ms() - heard_ms >= offline_after_ms:
                     self._offline.add(room)
                     self._announce(room, Alert("offline", heard_ms))
-            if now_ms() - self._heartbeat_ms >= HEARTBEAT_MS:
+            if now_ms() - self._heartbeat_ms >= heartbeat_ms:
                 self._write_heartbeats()
             await asyncio.sleep(WATCH_EVERY_S)
 

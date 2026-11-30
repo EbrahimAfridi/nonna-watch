@@ -9,12 +9,14 @@ from dataclasses import dataclass
 
 import numpy as np
 
+MIN_CONFIDENCE = 0.3  # for categories without a threshold of their own; the home's minConfidence setting
+
 
 @dataclass(frozen=True)
 class Category:
     name: str
     labels: tuple[str, ...]
-    threshold: float = 0.3
+    threshold: float | None = None  # None: the home's minConfidence. Set where tuning needed another value
 
 
 @dataclass(frozen=True)
@@ -84,11 +86,13 @@ class Categorizer:
         # Looking every label up now makes a misspelt label fail at start-up instead of never matching.
         self._members = [(category, [position[label] for label in category.labels]) for category in CATEGORIES]
         self._labels = labels
+        self.min_confidence = MIN_CONFIDENCE
 
     def detect(self, scores: np.ndarray) -> list[Detection]:
         detections = []
         for category, members in self._members:
             best = max(members, key=lambda index: scores[index])
-            if scores[best] >= category.threshold:
+            threshold = self.min_confidence if category.threshold is None else category.threshold
+            if scores[best] >= threshold:
                 detections.append(Detection(category.name, float(scores[best]), self._labels[best]))
         return detections
