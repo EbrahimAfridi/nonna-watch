@@ -183,6 +183,12 @@ docker build --platform linux/amd64 -f hub/Dockerfile -t nonna-hub .
 docker run --rm -p 8080:8080 -e HUB_TOKEN=<token> nonna-hub
 ```
 
+The build needs BuildKit: Docker Desktop, or Docker 23 or later (elsewhere set `DOCKER_BUILDKIT=1`).
+The first build downloads about 400 MB, and Cloud Run pulls a 393 MB image. A build that fails on a
+slow connection keeps what it downloaded, so run it again. On a Mac with Apple Silicon the image runs
+under emulation, several times slower (a help word took 6 s instead of 1 to 3 s), so time
+Experiment 1 on Cloud Run, not on the Mac.
+
 The image holds no secrets: pass `HUB_TOKEN` (and optionally `TELEGRAM_BOT_TOKEN`,
 `TELEGRAM_CHAT_ID`, `HUB_ID`) as environment variables, on Cloud Run through Secret Manager.
 Arguments after the image name replace the default command, for example

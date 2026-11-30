@@ -209,7 +209,8 @@ only hard rule is that a milestone is not "done" until the test for it passes on
   `nonna_cloud.checks.Checker`, switched on by `serve --routine-checks` (D37).
 - E10. Dockerfile for the hub so B can deploy the identical image to Cloud Run. Done:
   `hub/Dockerfile`, with YAMNet and Whisper inside so a cold start downloads nothing; settings
-  through environment variables; deploy notes in `hub/README.md`.
+  through environment variables; deploy notes in `hub/README.md`. Built and checked on 2026-11-30
+  (D58): 393 MB to pull, works with no network, prints Rome time; the build needs BuildKit.
 
 ### Track: Android (A)
 
