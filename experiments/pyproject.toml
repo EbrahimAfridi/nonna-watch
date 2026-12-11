@@ -16,6 +16,8 @@ dependencies = [
 
 [project.optional-dependencies]
 whisper = [
+    # PyAV 19 breaks faster-whisper 1.2.1's decode_audio (unexpected 'metadata_errors'), as in hub/
+    "av<17",
     "faster-whisper>=1.2.1",
 ]
 

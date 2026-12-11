@@ -1,0 +1,471 @@
+file,kind,lang,expected,caught,false_alarms,categories,help_words,alerts,duration_s
+esc50_breathing_1-18631-A-23.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_breathing_1-30709-A-23.wav,esc50,,nothing,,0,snoring,,,5.0
+esc50_breathing_1-30709-B-23.wav,esc50,,nothing,,0,snoring,,,5.0
+esc50_breathing_1-30709-C-23.wav,esc50,,nothing,,0,,,,5.0
+esc50_breathing_1-36393-A-23.wav,esc50,,nothing,,0,cough snoring,,,5.0
+esc50_breathing_1-36397-A-23.wav,esc50,,nothing,,0,snoring,,,5.0
+esc50_breathing_1-36400-A-23.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_breathing_1-36402-A-23.wav,esc50,,nothing,,1,cough distress,,distress,5.0
+esc50_breathing_2-50774-A-23.wav,esc50,,nothing,,1,distress,,distress,5.0
+esc50_breathing_2-54961-A-23.wav,esc50,,nothing,,0,,,,5.0
+esc50_brushing_teeth_1-17092-A-27.wav,esc50,,nothing,,0,water,,,5.0
+esc50_brushing_teeth_1-17092-B-27.wav,esc50,,nothing,,0,,,,5.0
+esc50_brushing_teeth_1-45641-A-27.wav,esc50,,nothing,,0,grooming,,,5.0
+esc50_brushing_teeth_1-58923-A-27.wav,esc50,,nothing,,0,cooking grooming,,,5.0
+esc50_brushing_teeth_1-58923-B-27.wav,esc50,,nothing,,0,grooming,,,5.0
+esc50_brushing_teeth_1-61534-A-27.wav,esc50,,nothing,,0,,,,5.0
+esc50_brushing_teeth_1-67432-A-27.wav,esc50,,nothing,,0,grooming,,,5.0
+esc50_brushing_teeth_1-68628-A-27.wav,esc50,,nothing,,0,grooming snoring,,,5.0
+esc50_brushing_teeth_2-73544-A-27.wav,esc50,,nothing,,0,,,,5.0
+esc50_brushing_teeth_2-82071-A-27.wav,esc50,,nothing,,0,,,,5.0
+esc50_can_opening_1-101404-A-34.wav,esc50,,nothing,,0,,,,5.0
+esc50_can_opening_1-41615-A-34.wav,esc50,,nothing,,0,,,,5.0
+esc50_can_opening_1-43764-A-34.wav,esc50,,nothing,,0,,,,5.0
+esc50_can_opening_1-58846-A-34.wav,esc50,,nothing,,0,,,,5.0
+esc50_can_opening_1-60676-A-34.wav,esc50,,nothing,,0,,,,5.0
+esc50_can_opening_1-68670-A-34.wav,esc50,,nothing,,0,,,,5.0
+esc50_can_opening_1-68734-A-34.wav,esc50,,nothing,,0,,,,5.0
+esc50_can_opening_1-69165-A-34.wav,esc50,,nothing,,0,,,,5.0
+esc50_can_opening_2-130245-A-34.wav,esc50,,nothing,,0,,,,5.0
+esc50_can_opening_2-144031-A-34.wav,esc50,,nothing,,0,,,,5.0
+esc50_cat_1-34094-A-5.wav,esc50,,nothing,,0,,,,5.0
+esc50_cat_1-34094-B-5.wav,esc50,,nothing,,0,,,,5.0
+esc50_cat_1-47819-A-5.wav,esc50,,nothing,,0,,,,5.0
+esc50_cat_1-47819-B-5.wav,esc50,,nothing,,0,,,,5.0
+esc50_cat_1-47819-C-5.wav,esc50,,nothing,,0,,,,5.0
+esc50_cat_1-56380-A-5.wav,esc50,,nothing,,1,distress,,distress,5.0
+esc50_cat_1-56380-B-5.wav,esc50,,nothing,,0,,,,5.0
+esc50_cat_1-79113-A-5.wav,esc50,,nothing,,0,,,,5.0
+esc50_cat_2-110010-A-5.wav,esc50,,nothing,,0,,,,5.0
+esc50_cat_2-110011-A-5.wav,esc50,,nothing,,0,,,,5.0
+esc50_clapping_1-104089-A-22.wav,esc50,,nothing,,0,,,,5.0
+esc50_clapping_1-104089-B-22.wav,esc50,,nothing,,0,,,,5.0
+esc50_clapping_1-105224-A-22.wav,esc50,,nothing,,0,,,,5.0
+esc50_clapping_1-110537-A-22.wav,esc50,,nothing,,0,,,,5.0
+esc50_clapping_1-115920-A-22.wav,esc50,,nothing,,0,,,,5.0
+esc50_clapping_1-115920-B-22.wav,esc50,,nothing,,0,,,,5.0
+esc50_clapping_1-115921-A-22.wav,esc50,,nothing,,0,,,,5.0
+esc50_clapping_1-94036-A-22.wav,esc50,,nothing,,0,,,,5.0
+esc50_clapping_2-25292-A-22.wav,esc50,,nothing,,0,,,,5.0
+esc50_clapping_2-25293-A-22.wav,esc50,,nothing,,0,,,,5.0
+esc50_clock_alarm_1-13613-A-37.wav,esc50,,nothing,,0,alarm phone,,,5.0
+esc50_clock_alarm_1-14262-A-37.wav,esc50,,nothing,,0,alarm phone,,,5.0
+esc50_clock_alarm_1-34853-A-37.wav,esc50,,nothing,,0,alarm,,,5.0
+esc50_clock_alarm_1-67033-A-37.wav,esc50,,nothing,,0,alarm phone,,,5.0
+esc50_clock_alarm_1-72195-A-37.wav,esc50,,nothing,,0,alarm phone,,,5.0
+esc50_clock_alarm_1-72195-B-37.wav,esc50,,nothing,,0,alarm phone,,,5.0
+esc50_clock_alarm_1-74517-A-37.wav,esc50,,nothing,,0,alarm,,,5.0
+esc50_clock_alarm_1-96890-A-37.wav,esc50,,nothing,,0,alarm phone,,,5.0
+esc50_clock_alarm_2-102435-A-37.wav,esc50,,nothing,,0,,,,5.0
+esc50_clock_alarm_2-104475-A-37.wav,esc50,,nothing,,0,alarm phone,,,5.0
+esc50_clock_tick_1-21934-A-38.wav,esc50,,nothing,,0,,,,5.0
+esc50_clock_tick_1-21935-A-38.wav,esc50,,nothing,,0,,,,5.0
+esc50_clock_tick_1-35687-A-38.wav,esc50,,nothing,,0,,,,5.0
+esc50_clock_tick_1-42139-A-38.wav,esc50,,nothing,,0,,,,5.0
+esc50_clock_tick_1-48413-A-38.wav,esc50,,nothing,,0,,,,5.0
+esc50_clock_tick_1-57163-A-38.wav,esc50,,nothing,,0,,,,5.0
+esc50_clock_tick_1-62849-A-38.wav,esc50,,nothing,,0,,,,5.0
+esc50_clock_tick_1-62850-A-38.wav,esc50,,nothing,,0,,,,5.0
+esc50_clock_tick_2-119748-A-38.wav,esc50,,nothing,,0,,,,5.0
+esc50_clock_tick_2-127108-A-38.wav,esc50,,nothing,,0,,,,5.0
+esc50_coughing_1-19111-A-24.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_coughing_1-19118-A-24.wav,esc50,,nothing,,0,,,,5.0
+esc50_coughing_1-30830-A-24.wav,esc50,,nothing,,0,,,,5.0
+esc50_coughing_1-52266-A-24.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_coughing_1-52323-A-24.wav,esc50,,nothing,,0,cough speech,,,5.0
+esc50_coughing_1-53663-A-24.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_coughing_1-58792-A-24.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_coughing_1-63679-A-24.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_coughing_2-108017-A-24.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_coughing_2-123896-A-24.wav,esc50,,nothing,,0,cough speech,,,5.0
+esc50_crying_baby_1-187207-A-20.wav,esc50,,distress,0,0,speech,,,5.0
+esc50_crying_baby_1-211527-A-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_1-211527-B-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_1-211527-C-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_1-22694-A-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_1-22694-B-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_1-60997-A-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_1-60997-B-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_2-107351-A-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_2-107351-B-20.wav,esc50,,distress,1,0,distress scream,,scream distress,5.0
+esc50_crying_baby_2-151079-A-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_2-50665-A-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_2-50666-A-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_2-66637-A-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_2-66637-B-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_2-80482-A-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_3-151080-A-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_3-151081-A-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_3-151081-B-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_3-152007-A-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_3-152007-B-20.wav,esc50,,distress,1,0,distress scream,,scream distress,5.0
+esc50_crying_baby_3-152007-C-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_3-152007-D-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_3-152007-E-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_4-167077-A-20.wav,esc50,,distress,1,0,cough distress,,distress,5.0
+esc50_crying_baby_4-167077-B-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_4-167077-C-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_4-185575-A-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_4-185575-B-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_4-185575-C-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_4-59579-A-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_4-59579-B-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_5-151085-A-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_5-198411-A-20.wav,esc50,,distress,1,0,distress scream,,distress scream,5.0
+esc50_crying_baby_5-198411-B-20.wav,esc50,,distress,0,0,,,,5.0
+esc50_crying_baby_5-198411-C-20.wav,esc50,,distress,1,0,distress snoring,,distress,5.0
+esc50_crying_baby_5-198411-D-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_5-198411-E-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_crying_baby_5-198411-F-20.wav,esc50,,distress,1,0,distress scream,,scream distress,5.0
+esc50_crying_baby_5-198411-G-20.wav,esc50,,distress,1,0,distress,,distress,5.0
+esc50_dog_1-100032-A-0.wav,esc50,,nothing,,0,,,,5.0
+esc50_dog_1-110389-A-0.wav,esc50,,nothing,,0,,,,5.0
+esc50_dog_1-30226-A-0.wav,esc50,,nothing,,0,footsteps,,,5.0
+esc50_dog_1-30344-A-0.wav,esc50,,nothing,,0,,,,5.0
+esc50_dog_1-32318-A-0.wav,esc50,,nothing,,0,,,,5.0
+esc50_dog_1-59513-A-0.wav,esc50,,nothing,,0,,,,5.0
+esc50_dog_1-85362-A-0.wav,esc50,,nothing,,0,,,,5.0
+esc50_dog_1-97392-A-0.wav,esc50,,nothing,,0,,,,5.0
+esc50_dog_2-114280-A-0.wav,esc50,,nothing,,0,,,,5.0
+esc50_dog_2-114587-A-0.wav,esc50,,nothing,,0,,,,5.0
+esc50_door_wood_creaks_1-51805-A-33.wav,esc50,,nothing,,1,distress,,distress,5.0
+esc50_door_wood_creaks_1-51805-B-33.wav,esc50,,nothing,,0,door,,,5.0
+esc50_door_wood_creaks_1-51805-C-33.wav,esc50,,nothing,,0,,,,5.0
+esc50_door_wood_creaks_1-51805-D-33.wav,esc50,,nothing,,0,,,,5.0
+esc50_door_wood_creaks_1-51805-E-33.wav,esc50,,nothing,,0,,,,5.0
+esc50_door_wood_creaks_1-51805-F-33.wav,esc50,,nothing,,0,,,,5.0
+esc50_door_wood_creaks_1-51805-G-33.wav,esc50,,nothing,,0,,,,5.0
+esc50_door_wood_creaks_1-51805-H-33.wav,esc50,,nothing,,0,,,,5.0
+esc50_door_wood_creaks_2-123712-A-33.wav,esc50,,nothing,,0,,,,5.0
+esc50_door_wood_creaks_2-70344-A-33.wav,esc50,,nothing,,0,,,,5.0
+esc50_door_wood_knock_1-101336-A-30.wav,esc50,,nothing,,0,door,,,5.0
+esc50_door_wood_knock_1-103995-A-30.wav,esc50,,nothing,,0,door,,,5.0
+esc50_door_wood_knock_1-103999-A-30.wav,esc50,,nothing,,0,door,,,5.0
+esc50_door_wood_knock_1-26188-A-30.wav,esc50,,nothing,,0,door,,,5.0
+esc50_door_wood_knock_1-52290-A-30.wav,esc50,,nothing,,0,,,,5.0
+esc50_door_wood_knock_1-81001-A-30.wav,esc50,,nothing,,0,door,,,5.0
+esc50_door_wood_knock_1-81001-B-30.wav,esc50,,nothing,,0,door,,,5.0
+esc50_door_wood_knock_1-82817-A-30.wav,esc50,,nothing,,0,door,,,5.0
+esc50_door_wood_knock_2-114254-A-30.wav,esc50,,nothing,,0,door tv_music,,,5.0
+esc50_door_wood_knock_2-118624-A-30.wav,esc50,,nothing,,0,,,,5.0
+esc50_drinking_sipping_1-17295-A-29.wav,esc50,,nothing,,0,,,,5.0
+esc50_drinking_sipping_1-32579-A-29.wav,esc50,,nothing,,0,,,,5.0
+esc50_drinking_sipping_1-37226-A-29.wav,esc50,,nothing,,0,,,,5.0
+esc50_drinking_sipping_1-56270-A-29.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_drinking_sipping_1-67230-A-29.wav,esc50,,nothing,,0,snoring,,,5.0
+esc50_drinking_sipping_1-79146-A-29.wav,esc50,,nothing,,0,,,,5.0
+esc50_drinking_sipping_1-85909-A-29.wav,esc50,,nothing,,0,footsteps,,,5.0
+esc50_drinking_sipping_1-87565-A-29.wav,esc50,,nothing,,0,,,,5.0
+esc50_drinking_sipping_2-102581-A-29.wav,esc50,,nothing,,0,,,,5.0
+esc50_drinking_sipping_2-102581-B-29.wav,esc50,,nothing,,0,,,,5.0
+esc50_fireworks_1-115545-A-48.wav,esc50,,nothing,,0,,,,5.0
+esc50_fireworks_1-115545-B-48.wav,esc50,,nothing,,0,,,,5.0
+esc50_fireworks_1-115545-C-48.wav,esc50,,nothing,,0,,,,5.0
+esc50_fireworks_1-115546-A-48.wav,esc50,,nothing,,0,,,,5.0
+esc50_fireworks_1-160563-A-48.wav,esc50,,nothing,,0,,,,5.0
+esc50_fireworks_1-160563-B-48.wav,esc50,,nothing,,0,,,,5.0
+esc50_fireworks_1-25777-A-48.wav,esc50,,nothing,,0,,,,5.0
+esc50_fireworks_1-25781-A-48.wav,esc50,,nothing,,0,,,,5.0
+esc50_fireworks_2-117615-A-48.wav,esc50,,nothing,,0,,,,5.0
+esc50_fireworks_2-117615-B-48.wav,esc50,,nothing,,0,,,,5.0
+esc50_footsteps_1-155858-A-25.wav,esc50,,nothing,,0,footsteps,,,5.0
+esc50_footsteps_1-155858-B-25.wav,esc50,,nothing,,0,footsteps,,,5.0
+esc50_footsteps_1-155858-C-25.wav,esc50,,nothing,,0,footsteps,,,5.0
+esc50_footsteps_1-155858-D-25.wav,esc50,,nothing,,0,footsteps,,,5.0
+esc50_footsteps_1-155858-E-25.wav,esc50,,nothing,,0,footsteps,,,5.0
+esc50_footsteps_1-155858-F-25.wav,esc50,,nothing,,0,footsteps,,,5.0
+esc50_footsteps_1-223162-A-25.wav,esc50,,nothing,,0,door,,,5.0
+esc50_footsteps_1-51147-A-25.wav,esc50,,nothing,,0,,,,5.0
+esc50_footsteps_2-209471-A-25.wav,esc50,,nothing,,0,,,,5.0
+esc50_footsteps_2-209472-A-25.wav,esc50,,nothing,,0,door,,,5.0
+esc50_glass_breaking_1-20133-A-39.wav,esc50,,glass,1,0,cooking glass,,glass,5.0
+esc50_glass_breaking_1-84536-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_1-84704-A-39.wav,esc50,,glass,1,0,cooking glass,,glass,5.0
+esc50_glass_breaking_1-84705-A-39.wav,esc50,,glass,0,0,,,,5.0
+esc50_glass_breaking_1-85168-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_1-85184-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_1-88807-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_1-977-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_2-106881-A-39.wav,esc50,,glass,0,0,,,,5.0
+esc50_glass_breaking_2-112213-A-39.wav,esc50,,glass,1,0,glass thud,,glass,5.0
+esc50_glass_breaking_2-112213-B-39.wav,esc50,,glass,1,0,glass thud,,glass,5.0
+esc50_glass_breaking_2-141563-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_2-173559-A-39.wav,esc50,,glass,1,0,cooking glass thud,,glass,5.0
+esc50_glass_breaking_2-173607-A-39.wav,esc50,,glass,1,0,cooking glass thud,,glass,5.0
+esc50_glass_breaking_2-173618-A-39.wav,esc50,,glass,1,0,glass thud,,glass,5.0
+esc50_glass_breaking_2-250710-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_3-203371-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_3-203373-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_3-203374-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_3-203375-A-39.wav,esc50,,glass,1,0,cooking glass,,glass,5.0
+esc50_glass_breaking_3-203377-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_3-216280-A-39.wav,esc50,,glass,1,0,glass thud,,glass,5.0
+esc50_glass_breaking_3-216281-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_3-216284-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_4-204115-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_4-204119-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_4-204121-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_4-204123-A-39.wav,esc50,,glass,0,0,,,,5.0
+esc50_glass_breaking_4-204777-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_4-204777-B-39.wav,esc50,,glass,1,0,glass thud,,glass,5.0
+esc50_glass_breaking_4-204777-C-39.wav,esc50,,glass,1,0,cooking glass,,glass,5.0
+esc50_glass_breaking_4-212698-A-39.wav,esc50,,glass,0,0,,,,5.0
+esc50_glass_breaking_5-221528-A-39.wav,esc50,,glass,1,0,glass thud,,glass,5.0
+esc50_glass_breaking_5-221529-A-39.wav,esc50,,glass,1,0,cooking glass,,glass,5.0
+esc50_glass_breaking_5-233605-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_5-233607-A-39.wav,esc50,,glass,0,0,cooking,,,5.0
+esc50_glass_breaking_5-257642-A-39.wav,esc50,,glass,1,0,glass thud,,glass,5.0
+esc50_glass_breaking_5-260432-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_5-260433-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_glass_breaking_5-260434-A-39.wav,esc50,,glass,1,0,glass,,glass,5.0
+esc50_keyboard_typing_1-137-A-32.wav,esc50,,nothing,,0,,,,5.0
+esc50_keyboard_typing_1-53501-A-32.wav,esc50,,nothing,,0,,,,5.0
+esc50_keyboard_typing_1-61212-A-32.wav,esc50,,nothing,,0,,,,5.0
+esc50_keyboard_typing_1-62594-A-32.wav,esc50,,nothing,,0,speech,,,5.0
+esc50_keyboard_typing_1-79711-A-32.wav,esc50,,nothing,,0,,,,5.0
+esc50_keyboard_typing_1-84393-A-32.wav,esc50,,nothing,,0,,,,5.0
+esc50_keyboard_typing_1-94231-A-32.wav,esc50,,nothing,,0,,,,5.0
+esc50_keyboard_typing_1-94231-B-32.wav,esc50,,nothing,,0,,,,5.0
+esc50_keyboard_typing_2-104168-A-32.wav,esc50,,nothing,,0,,,,5.0
+esc50_keyboard_typing_2-109316-A-32.wav,esc50,,nothing,,0,,,,5.0
+esc50_laughing_1-1791-A-26.wav,esc50,,nothing,,0,,,,5.0
+esc50_laughing_1-30039-A-26.wav,esc50,,nothing,,0,speech,,,5.0
+esc50_laughing_1-30043-A-26.wav,esc50,,nothing,,0,speech,,,5.0
+esc50_laughing_1-33658-A-26.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_laughing_1-36164-A-26.wav,esc50,,nothing,,0,,,,5.0
+esc50_laughing_1-36164-B-26.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_laughing_1-72695-A-26.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_laughing_1-73123-A-26.wav,esc50,,nothing,,0,,,,5.0
+esc50_laughing_2-109759-A-26.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_laughing_2-109759-B-26.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_mouse_click_1-118206-A-31.wav,esc50,,nothing,,0,,,,5.0
+esc50_mouse_click_1-18655-A-31.wav,esc50,,nothing,,0,,,,5.0
+esc50_mouse_click_1-45645-A-31.wav,esc50,,nothing,,0,,,,5.0
+esc50_mouse_click_1-81851-A-31.wav,esc50,,nothing,,0,,,,5.0
+esc50_mouse_click_1-85123-A-31.wav,esc50,,nothing,,0,,,,5.0
+esc50_mouse_click_1-95563-A-31.wav,esc50,,nothing,,0,,,,5.0
+esc50_mouse_click_1-97793-A-31.wav,esc50,,nothing,,0,,,,5.0
+esc50_mouse_click_1-99958-A-31.wav,esc50,,nothing,,0,,,,5.0
+esc50_mouse_click_2-119139-A-31.wav,esc50,,nothing,,0,,,,5.0
+esc50_mouse_click_2-138257-A-31.wav,esc50,,nothing,,0,,,,5.0
+esc50_pouring_water_1-118559-A-17.wav,esc50,,nothing,,0,water,,,5.0
+esc50_pouring_water_1-50625-A-17.wav,esc50,,nothing,,0,water,,,5.0
+esc50_pouring_water_1-50688-A-17.wav,esc50,,nothing,,0,water,,,5.0
+esc50_pouring_water_1-51433-A-17.wav,esc50,,nothing,,0,toilet water,,,5.0
+esc50_pouring_water_1-51436-A-17.wav,esc50,,nothing,,0,water,,,5.0
+esc50_pouring_water_1-61221-A-17.wav,esc50,,nothing,,0,water,,,5.0
+esc50_pouring_water_1-67152-A-17.wav,esc50,,nothing,,0,water,,,5.0
+esc50_pouring_water_1-79220-A-17.wav,esc50,,nothing,,0,,,,5.0
+esc50_pouring_water_2-102414-A-17.wav,esc50,,nothing,,0,water,,,5.0
+esc50_pouring_water_2-102414-B-17.wav,esc50,,nothing,,0,water,,,5.0
+esc50_rain_1-17367-A-10.wav,esc50,,nothing,,0,,,,5.0
+esc50_rain_1-21189-A-10.wav,esc50,,nothing,,0,,,,5.0
+esc50_rain_1-26222-A-10.wav,esc50,,nothing,,0,,,,5.0
+esc50_rain_1-29561-A-10.wav,esc50,,nothing,,0,,,,5.0
+esc50_rain_1-50060-A-10.wav,esc50,,nothing,,0,,,,5.0
+esc50_rain_1-54958-A-10.wav,esc50,,nothing,,0,,,,5.0
+esc50_rain_1-56311-A-10.wav,esc50,,nothing,,0,,,,5.0
+esc50_rain_1-63871-A-10.wav,esc50,,nothing,,0,,,,5.0
+esc50_rain_2-101676-A-10.wav,esc50,,nothing,,0,cooking,,,5.0
+esc50_rain_2-117625-A-10.wav,esc50,,nothing,,0,,,,5.0
+esc50_siren_1-31482-A-42.wav,esc50,,nothing,,0,alarm,,,5.0
+esc50_siren_1-31482-B-42.wav,esc50,,nothing,,0,alarm,,,5.0
+esc50_siren_1-54084-A-42.wav,esc50,,nothing,,0,alarm,,,5.0
+esc50_siren_1-76831-A-42.wav,esc50,,nothing,,0,alarm,,,5.0
+esc50_siren_1-76831-B-42.wav,esc50,,nothing,,0,alarm,,,5.0
+esc50_siren_1-76831-C-42.wav,esc50,,nothing,,0,alarm,,,5.0
+esc50_siren_1-76831-D-42.wav,esc50,,nothing,,0,alarm,,,5.0
+esc50_siren_1-76831-E-42.wav,esc50,,nothing,,0,alarm,,,5.0
+esc50_siren_2-43802-A-42.wav,esc50,,nothing,,0,alarm,,,5.0
+esc50_siren_2-43806-A-42.wav,esc50,,nothing,,0,alarm,,,5.0
+esc50_sneezing_1-26143-A-21.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_sneezing_1-29680-A-21.wav,esc50,,nothing,,1,cough distress,,distress,5.0
+esc50_sneezing_1-31748-A-21.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_sneezing_1-47273-A-21.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_sneezing_1-47274-A-21.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_sneezing_1-54505-A-21.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_sneezing_1-59324-A-21.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_sneezing_1-81883-A-21.wav,esc50,,nothing,,1,cough distress,,distress,5.0
+esc50_sneezing_2-109505-A-21.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_sneezing_2-118104-A-21.wav,esc50,,nothing,,0,cough,,,5.0
+esc50_snoring_1-20545-A-28.wav,esc50,,nothing,,0,snoring,,,5.0
+esc50_snoring_1-27403-A-28.wav,esc50,,nothing,,0,snoring,,,5.0
+esc50_snoring_1-27405-A-28.wav,esc50,,nothing,,0,snoring,,,5.0
+esc50_snoring_1-39937-A-28.wav,esc50,,nothing,,0,snoring speech,,,5.0
+esc50_snoring_1-40621-A-28.wav,esc50,,nothing,,0,snoring,,,5.0
+esc50_snoring_1-40967-A-28.wav,esc50,,nothing,,0,snoring,,,5.0
+esc50_snoring_1-47923-A-28.wav,esc50,,nothing,,0,snoring,,,5.0
+esc50_snoring_1-53444-A-28.wav,esc50,,nothing,,0,snoring,,,5.0
+esc50_snoring_2-110417-A-28.wav,esc50,,nothing,,0,snoring,,,5.0
+esc50_snoring_2-110417-B-28.wav,esc50,,nothing,,0,snoring,,,5.0
+esc50_thunderstorm_1-101296-A-19.wav,esc50,,nothing,,0,,,,5.0
+esc50_thunderstorm_1-101296-B-19.wav,esc50,,nothing,,0,,,,5.0
+esc50_thunderstorm_1-115521-A-19.wav,esc50,,nothing,,0,,,,5.0
+esc50_thunderstorm_1-23222-A-19.wav,esc50,,nothing,,0,,,,5.0
+esc50_thunderstorm_1-23222-B-19.wav,esc50,,nothing,,0,,,,5.0
+esc50_thunderstorm_1-24524-A-19.wav,esc50,,nothing,,0,,,,5.0
+esc50_thunderstorm_1-24524-B-19.wav,esc50,,nothing,,0,,,,5.0
+esc50_thunderstorm_1-24524-C-19.wav,esc50,,nothing,,0,,,,5.0
+esc50_thunderstorm_2-104105-A-19.wav,esc50,,nothing,,0,,,,5.0
+esc50_thunderstorm_2-104105-B-19.wav,esc50,,nothing,,0,,,,5.0
+esc50_toilet_flush_1-20736-A-18.wav,esc50,,nothing,,0,toilet,,,5.0
+esc50_toilet_flush_1-28005-A-18.wav,esc50,,nothing,,0,toilet,,,5.0
+esc50_toilet_flush_1-30214-A-18.wav,esc50,,nothing,,0,toilet,,,5.0
+esc50_toilet_flush_1-46274-A-18.wav,esc50,,nothing,,0,toilet water,,,5.0
+esc50_toilet_flush_1-51170-A-18.wav,esc50,,nothing,,0,toilet,,,5.0
+esc50_toilet_flush_1-53670-A-18.wav,esc50,,nothing,,0,toilet water,,,5.0
+esc50_toilet_flush_1-54752-A-18.wav,esc50,,nothing,,0,toilet,,,5.0
+esc50_toilet_flush_1-56269-A-18.wav,esc50,,nothing,,0,toilet water,,,5.0
+esc50_toilet_flush_2-64332-A-18.wav,esc50,,nothing,,0,toilet,,,5.0
+esc50_toilet_flush_2-65484-A-18.wav,esc50,,nothing,,0,toilet,,,5.0
+esc50_vacuum_cleaner_1-100210-A-36.wav,esc50,,nothing,,0,,,,5.0
+esc50_vacuum_cleaner_1-100210-B-36.wav,esc50,,nothing,,0,cleaning,,,5.0
+esc50_vacuum_cleaner_1-19840-A-36.wav,esc50,,nothing,,0,,,,5.0
+esc50_vacuum_cleaner_1-19872-A-36.wav,esc50,,nothing,,0,cleaning,,,5.0
+esc50_vacuum_cleaner_1-19872-B-36.wav,esc50,,nothing,,0,cleaning,,,5.0
+esc50_vacuum_cleaner_1-46744-A-36.wav,esc50,,nothing,,0,cooking,,,5.0
+esc50_vacuum_cleaner_1-60460-A-36.wav,esc50,,nothing,,0,cleaning,,,5.0
+esc50_vacuum_cleaner_1-79236-A-36.wav,esc50,,nothing,,0,cleaning cooking,,,5.0
+esc50_vacuum_cleaner_2-106072-A-36.wav,esc50,,nothing,,0,cleaning,,,5.0
+esc50_vacuum_cleaner_2-106073-A-36.wav,esc50,,nothing,,0,cleaning,,,5.0
+esc50_washing_machine_1-21896-A-35.wav,esc50,,nothing,,0,,,,5.0
+esc50_washing_machine_1-23996-A-35.wav,esc50,,nothing,,0,,,,5.0
+esc50_washing_machine_1-23996-B-35.wav,esc50,,nothing,,0,,,,5.0
+esc50_washing_machine_1-27165-A-35.wav,esc50,,nothing,,0,cooking,,,5.0
+esc50_washing_machine_1-27166-A-35.wav,esc50,,nothing,,0,cleaning,,,5.0
+esc50_washing_machine_1-32373-A-35.wav,esc50,,nothing,,0,,,,5.0
+esc50_washing_machine_1-32373-B-35.wav,esc50,,nothing,,0,,,,5.0
+esc50_washing_machine_1-49098-A-35.wav,esc50,,nothing,,0,,,,5.0
+esc50_washing_machine_2-102567-A-35.wav,esc50,,nothing,,0,,,,5.0
+esc50_washing_machine_2-102567-B-35.wav,esc50,,nothing,,0,cleaning,,,5.0
+esc50_water_drops_1-12653-A-15.wav,esc50,,nothing,,0,water,,,5.0
+esc50_water_drops_1-12654-A-15.wav,esc50,,nothing,,0,phone,,,5.0
+esc50_water_drops_1-12654-B-15.wav,esc50,,nothing,,0,,,,5.0
+esc50_water_drops_1-16746-A-15.wav,esc50,,nothing,,0,,,,5.0
+esc50_water_drops_1-23094-A-15.wav,esc50,,nothing,,0,,,,5.0
+esc50_water_drops_1-23094-B-15.wav,esc50,,nothing,,0,,,,5.0
+esc50_water_drops_1-50623-A-15.wav,esc50,,nothing,,0,,,,5.0
+esc50_water_drops_1-90797-A-15.wav,esc50,,nothing,,0,,,,5.0
+esc50_water_drops_2-124564-A-15.wav,esc50,,nothing,,0,water,,,5.0
+esc50_water_drops_2-139748-A-15.wav,esc50,,nothing,,0,tv_music,,,5.0
+help_bs_ttslana_01.wav,help,bs,help word,0,0,speech,,,3.3
+help_bs_ttslana_02.wav,help,bs,help word,0,0,speech,,,3.9
+help_bs_ttslana_03.wav,help,bs,help word,0,0,speech,,,4.4
+help_bs_ttslana_04.wav,help,bs,help word,1,0,speech,pomoć,help_word,3.1
+help_bs_ttslana_05.wav,help,bs,help word,0,0,speech,,,3.2
+help_bs_ttslana_06.wav,help,bs,help word,0,0,speech,,,3.8
+help_bs_ttslana_07.wav,help,bs,help word,1,0,speech,help,help_word,4.3
+help_bs_ttslana_08.wav,help,bs,help word,0,0,speech,,,3.1
+help_bs_ttslana_09.wav,help,bs,help word,0,0,speech,,,3.1
+help_bs_ttslana_10.wav,help,bs,help word,0,0,speech,,,3.6
+help_bs_ttslana_11.wav,help,bs,help word,1,0,speech,help,help_word,4.1
+help_bs_ttslana_12.wav,help,bs,help word,0,0,speech,,,3.0
+help_bs_ttslana_13.wav,help,bs,help word,0,0,speech,,,3.1
+help_bs_ttslana_14.wav,help,bs,help word,0,0,speech,,,3.5
+help_bs_ttslana_15.wav,help,bs,help word,0,0,speech,,,3.9
+help_bs_ttslana_16.wav,help,bs,help word,0,0,speech,,,3.0
+help_bs_ttslana_17.wav,help,bs,help word,0,0,speech,,,3.0
+help_bs_ttslana_18.wav,help,bs,help word,0,0,speech,,,3.4
+help_bs_ttslana_19.wav,help,bs,help word,0,0,speech,,,3.8
+help_bs_ttslana_20.wav,help,bs,help word,0,0,speech,,,2.9
+help_en_ttsaman_01.wav,help,en,help word,0,0,speech,,,2.8
+help_en_ttsaman_02.wav,help,en,help word,1,0,speech,help,help_word,3.4
+help_en_ttsaman_03.wav,help,en,help word,1,0,speech,help,help_word,3.7
+help_en_ttsaman_04.wav,help,en,help word,1,0,speech,help,help_word,3.5
+help_en_ttsdaniel_01.wav,help,en,help word,0,0,speech,,,3.0
+help_en_ttsdaniel_02.wav,help,en,help word,0,0,speech,,,3.3
+help_en_ttsdaniel_03.wav,help,en,help word,1,0,speech,help,help_word,4.0
+help_en_ttsdaniel_04.wav,help,en,help word,1,0,speech,help,help_word,3.8
+help_en_ttsgrandma_01.wav,help,en,help word,1,0,speech,help,help_word,3.3
+help_en_ttsgrandma_02.wav,help,en,help word,1,0,speech,help,help_word,4.0
+help_en_ttsgrandma_03.wav,help,en,help word,1,0,speech,help,help_word,4.1
+help_en_ttsgrandma_04.wav,help,en,help word,1,0,speech,help,help_word,4.0
+help_en_ttsgrandpa_01.wav,help,en,help word,1,0,speech,help,help_word,3.4
+help_en_ttsgrandpa_02.wav,help,en,help word,1,0,speech,help,help_word,4.0
+help_en_ttsgrandpa_03.wav,help,en,help word,1,0,speech,help,help_word,4.1
+help_en_ttsgrandpa_04.wav,help,en,help word,1,0,speech,help,help_word,4.0
+help_en_ttssamantha_01.wav,help,en,help word,0,0,speech,,,2.9
+help_en_ttssamantha_02.wav,help,en,help word,0,0,speech,,,3.2
+help_en_ttssamantha_03.wav,help,en,help word,1,0,speech,help,help_word,3.9
+help_en_ttssamantha_04.wav,help,en,help word,1,0,speech,help,help_word,3.6
+help_hi_ttslekha_01.wav,help,hi,help word,0,0,speech,,,3.1
+help_hi_ttslekha_02.wav,help,hi,help word,1,0,speech,بچاو,help_word,3.9
+help_hi_ttslekha_03.wav,help,hi,help word,1,0,speech,"help, مدد",help_word,4.1
+help_hi_ttslekha_04.wav,help,hi,help word,1,0,speech,"help, madad, مدد",help_word,3.5
+help_hi_ttslekha_05.wav,help,hi,help word,1,0,speech,بچاو,help_word,3.1
+help_hi_ttslekha_06.wav,help,hi,help word,1,0,speech,بچاو,help_word,3.8
+help_hi_ttslekha_07.wav,help,hi,help word,1,0,speech,"help, مدد",help_word,4.0
+help_hi_ttslekha_08.wav,help,hi,help word,1,0,speech,"help, madad, مدد",help_word,3.4
+help_hi_ttslekha_09.wav,help,hi,help word,0,0,speech,,,3.0
+help_hi_ttslekha_10.wav,help,hi,help word,0,0,speech,,,3.7
+help_hi_ttslekha_11.wav,help,hi,help word,1,0,speech,"help, مدد",help_word,3.8
+help_hi_ttslekha_12.wav,help,hi,help word,1,0,speech,"help, madad, مدد",help_word,3.3
+help_hi_ttslekha_13.wav,help,hi,help word,0,0,speech,,,3.0
+help_hi_ttslekha_14.wav,help,hi,help word,0,0,speech,,,3.6
+help_hi_ttslekha_15.wav,help,hi,help word,1,0,speech,"help, مدد",help_word,3.7
+help_hi_ttslekha_16.wav,help,hi,help word,0,0,speech,,,3.2
+help_hi_ttslekha_17.wav,help,hi,help word,0,0,speech,,,2.9
+help_hi_ttslekha_18.wav,help,hi,help word,0,0,speech,,,3.5
+help_hi_ttslekha_19.wav,help,hi,help word,1,0,speech,"help, مدد",help_word,3.6
+help_hi_ttslekha_20.wav,help,hi,help word,1,0,speech,مدد,help_word,3.2
+help_it_ttsalice_01.wav,help,it,help word,1,0,speech,aiuto,help_word,3.0
+help_it_ttsalice_02.wav,help,it,help word,1,0,speech,aiuto,help_word,3.3
+help_it_ttsalice_03.wav,help,it,help word,1,0,speech,aiutami,help_word,4.2
+help_it_ttsalice_04.wav,help,it,help word,0,0,speech,,,3.3
+help_it_ttsflo_01.wav,help,it,help word,0,0,speech,,,3.3
+help_it_ttsflo_02.wav,help,it,help word,1,0,speech,aiuto,help_word,3.9
+help_it_ttsflo_03.wav,help,it,help word,1,0,speech,aiutami,help_word,4.5
+help_it_ttsflo_04.wav,help,it,help word,0,0,speech,,,3.6
+help_it_ttsgrandma_01.wav,help,it,help word,0,0,speech,,,3.3
+help_it_ttsgrandma_02.wav,help,it,help word,1,0,speech,aiuto,help_word,3.9
+help_it_ttsgrandma_03.wav,help,it,help word,0,0,speech,,,4.5
+help_it_ttsgrandma_04.wav,help,it,help word,0,0,speech,,,3.6
+help_it_ttsgrandpa_01.wav,help,it,help word,1,0,speech,aiuto,help_word,3.3
+help_it_ttsgrandpa_02.wav,help,it,help word,0,0,speech,,,3.9
+help_it_ttsgrandpa_03.wav,help,it,help word,1,0,speech,aiutami,help_word,4.5
+help_it_ttsgrandpa_04.wav,help,it,help word,0,0,speech,,,3.6
+help_it_ttsrocko_01.wav,help,it,help word,1,0,,aiuto,help_word,3.3
+help_it_ttsrocko_02.wav,help,it,help word,0,0,speech,,,3.9
+help_it_ttsrocko_03.wav,help,it,help word,1,0,speech,aiutami,help_word,4.5
+help_it_ttsrocko_04.wav,help,it,help word,0,0,speech,,,3.6
+help_ur_ttslekha_01.wav,help,ur,help word,1,0,speech,"madad, مدد",help_word,3.0
+help_ur_ttslekha_02.wav,help,ur,help word,1,0,speech,مدد,help_word,3.8
+help_ur_ttslekha_03.wav,help,ur,help word,1,0,speech,بچاو,help_word,4.2
+help_ur_ttslekha_04.wav,help,ur,help word,1,0,speech,بچاو,help_word,3.3
+help_ur_ttslekha_05.wav,help,ur,help word,1,0,speech,مدد,help_word,3.0
+help_ur_ttslekha_06.wav,help,ur,help word,1,0,speech,"madad, مدد",help_word,3.7
+help_ur_ttslekha_07.wav,help,ur,help word,1,0,speech,بچاو,help_word,4.1
+help_ur_ttslekha_08.wav,help,ur,help word,1,0,speech,بچاو,help_word,3.2
+help_ur_ttslekha_09.wav,help,ur,help word,1,0,speech,"madad, مدد",help_word,2.9
+help_ur_ttslekha_10.wav,help,ur,help word,1,0,speech,"madad, مدد",help_word,3.6
+help_ur_ttslekha_11.wav,help,ur,help word,1,0,speech,بچاو,help_word,3.9
+help_ur_ttslekha_12.wav,help,ur,help word,1,0,speech,بچاو,help_word,3.1
+help_ur_ttslekha_13.wav,help,ur,help word,1,0,speech,"madad, مدد",help_word,2.9
+help_ur_ttslekha_14.wav,help,ur,help word,1,0,speech,"madad, مدد",help_word,3.5
+help_ur_ttslekha_15.wav,help,ur,help word,1,0,speech,بچاو,help_word,3.8
+help_ur_ttslekha_16.wav,help,ur,help word,0,0,speech,,,3.1
+help_ur_ttslekha_17.wav,help,ur,help word,1,0,speech,مدد,help_word,2.9
+help_ur_ttslekha_18.wav,help,ur,help word,1,0,speech,"madad, مدد",help_word,3.4
+help_ur_ttslekha_19.wav,help,ur,help word,0,0,speech,,,3.7
+help_ur_ttslekha_20.wav,help,ur,help word,1,0,speech,بچاؤ,help_word,3.0
+speech_bs_ttslana_01.wav,speech,bs,nothing,,0,speech,,,3.7
+speech_bs_ttslana_02.wav,speech,bs,nothing,,0,speech,,,4.2
+speech_bs_ttslana_03.wav,speech,bs,nothing,,0,speech,,,4.1
+speech_bs_ttslana_04.wav,speech,bs,nothing,,0,speech,,,4.0
+speech_bs_ttslana_05.wav,speech,bs,nothing,,0,speech,,,4.1
+speech_en_ttssamantha_01.wav,speech,en,nothing,,0,speech,,,3.3
+speech_en_ttssamantha_02.wav,speech,en,nothing,,0,speech,,,3.9
+speech_en_ttssamantha_03.wav,speech,en,nothing,,0,speech,,,3.6
+speech_en_ttssamantha_04.wav,speech,en,nothing,,0,speech,,,3.7
+speech_en_ttssamantha_05.wav,speech,en,nothing,,0,speech,,,3.8
+speech_hi_ttslekha_01.wav,speech,hi,nothing,,0,speech,,,4.0
+speech_hi_ttslekha_02.wav,speech,hi,nothing,,0,speech,,,3.3
+speech_hi_ttslekha_03.wav,speech,hi,nothing,,0,speech,,,3.7
+speech_hi_ttslekha_04.wav,speech,hi,nothing,,0,speech,,,4.1
+speech_hi_ttslekha_05.wav,speech,hi,nothing,,0,speech,,,4.3
+speech_it_ttsalice_01.wav,speech,it,nothing,,0,speech,,,3.1
+speech_it_ttsalice_02.wav,speech,it,nothing,,0,speech,,,3.8
+speech_it_ttsalice_03.wav,speech,it,nothing,,0,speech,,,3.4
+speech_it_ttsalice_04.wav,speech,it,nothing,,0,speech,,,3.8
+speech_it_ttsalice_05.wav,speech,it,nothing,,0,speech,,,3.7
