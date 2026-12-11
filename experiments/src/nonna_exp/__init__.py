@@ -7,6 +7,8 @@
     battery      log a phone's battery, temperature and app CPU through adb
     datavolume   how much data leaves the house: streamed audio vs labels only
     testset      the naming rules for test recordings, and what each one should trigger
+    esc50        fetch ESC-50 clips for the test set: glass and crying, household sounds that must not alert
+    record_clips record numbered test-set takes from the laptop's microphone
     detection    Experiment 3: run the hub over the test set and score what it caught
     whisper_sizes  Experiment 4: Whisper tiny vs base vs small, speed vs help words caught
     charts       turn the CSVs in results/ into the PNG charts in charts/

@@ -2,14 +2,17 @@
 
 import csv
 import random
+import wave
+import zipfile
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
-from nonna_exp import battery, charts, datavolume, detection, hublog, phonealerts, trials
+from nonna_exp import battery, charts, datavolume, detection, esc50, hublog, phonealerts, record_clips, trials
 from nonna_exp.testset import parse
 
 HUB_OUTPUT = """\
@@ -327,3 +330,94 @@ def test_a_phone_only_run_writes_the_same_row_as_the_hubs(tmp_path, monkeypatch)
     assert (row["setup"], row["kind"], row["status"]) == ("phone", "scream", "sent")
     assert (row["received_s"], row["detected_s"], row["sent_s"]) == ("0.0", "0.9", "1.7")
     assert asked[0].tzinfo is not None                            # Firestore reads a naive time as UTC
+
+
+# ------------------------------------------------------------------ esc50
+
+ESC50_CSV = """filename,fold,target,category,esc10,src_file,take
+1-100038-A-14.wav,1,39,glass_breaking,False,100038,A
+2-100038-A-14.wav,2,39,glass_breaking,False,100038,A
+1-100032-A-0.wav,1,0,dog,True,100032,A
+3-100032-A-0.wav,3,0,dog,True,100032,A
+2-100032-A-0.wav,2,0,dog,True,100032,A
+1-100000-A-1.wav,1,1,rooster,False,100000,A
+../evil.wav,1,0,dog,True,100032,A
+"""
+
+
+def esc50_zip(folder: Path) -> Path:
+    path = folder / "ESC-50-master.zip"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("ESC-50-master/meta/esc50.csv", ESC50_CSV)
+        for line in ESC50_CSV.splitlines()[1:]:
+            name = line.split(",")[0]
+            z.writestr(f"ESC-50-master/audio/{Path(name).name}", f"audio of {name}")
+    return path
+
+
+def test_esc50_takes_every_glass_clip_and_n_of_each_household_class():
+    rows = list(csv.DictReader(ESC50_CSV.splitlines()))
+    chosen = dict(esc50.picks(rows, per_negative_class=2))
+    assert chosen == {
+        "1-100038-A-14.wav": "esc50_glass_breaking_1-100038-A-14.wav",
+        "2-100038-A-14.wav": "esc50_glass_breaking_2-100038-A-14.wav",
+        "1-100032-A-0.wav": "esc50_dog_1-100032-A-0.wav",
+        "2-100032-A-0.wav": "esc50_dog_2-100032-A-0.wav",
+    }                                                   # no rooster (not household), no path outside audio/
+    glass, dog = parse(Path(chosen["1-100038-A-14.wav"])), parse(Path(chosen["1-100032-A-0.wav"]))
+    assert (glass.expect_category, glass.negative) == ("glass", False)
+    assert (dog.expect_category, dog.negative) == (None, True)
+
+
+def test_esc50_clips_are_copied_once_and_kept_after(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "esc50_dog_1-100032-A-0.wav").write_text("recorded before")
+    assert esc50.extract(esc50_zip(tmp_path), data, per_negative_class=2) == (3, 1)
+    assert (data / "esc50_glass_breaking_2-100038-A-14.wav").read_text() == "audio of 2-100038-A-14.wav"
+    assert (data / "esc50_dog_1-100032-A-0.wav").read_text() == "recorded before"
+    assert esc50.extract(esc50_zip(tmp_path), data, per_negative_class=2) == (0, 4)
+
+
+# ------------------------------------------------------------------ record_clips
+
+def test_takes_are_numbered_after_the_ones_already_recorded():
+    existing = ["help_it_ebrahim_01.wav", "help_it_ebrahim_07.wav", "help_it_anna_09.wav", "thud_bag_12.wav"]
+    assert record_clips.next_names("help_it_ebrahim", existing, 2) == ["help_it_ebrahim_08.wav",
+                                                                     "help_it_ebrahim_09.wav"]
+    assert record_clips.next_names("thud_door", existing, 1) == ["thud_door_01.wav"]
+
+
+@pytest.mark.parametrize("prefix", ["help_ebrahim", "help_it_ebrahim_03", "bang_door"])
+def test_a_name_the_test_set_cannot_read_is_refused(prefix):
+    with pytest.raises(ValueError):
+        record_clips.check_prefix(prefix)
+
+
+@pytest.mark.parametrize("peak, word", [(0, "silent"), (500, "very quiet"), (12_000, None),
+                                        (32_767, "clipped"), (-32_768, "clipped")])
+def test_takes_that_are_silent_quiet_or_clipped_are_flagged(peak, word):
+    samples = np.array([0, peak, 0], dtype=np.int16)
+    warning = record_clips.level_warning(samples)
+    assert warning is None if word is None else warning.startswith(word)
+
+
+def test_a_take_is_saved_as_16_khz_mono_and_cut_to_its_length(tmp_path, monkeypatch):
+    class FakeMicrophone:
+        def __init__(self, samplerate, channels, dtype, device, callback):
+            assert (samplerate, channels, dtype) == (16_000, 1, "int16")
+            self.callback = callback
+
+        def __enter__(self):
+            for _ in range(3):
+                self.callback(np.full((8_000, 1), 1_000, dtype=np.int16), 8_000, None, None)
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(record_clips.sounddevice, "InputStream", FakeMicrophone)
+    samples = record_clips.record(tmp_path / "thud_bag_01.wav", 1.25, None)
+    with wave.open(str(tmp_path / "thud_bag_01.wav")) as w:
+        assert (w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()) == (16_000, 1, 2, 20_000)
+    assert len(samples) == 20_000
