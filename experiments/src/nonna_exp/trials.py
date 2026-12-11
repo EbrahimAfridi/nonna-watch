@@ -19,9 +19,10 @@ Each trial only counts an alert from its own room, of the expected kind (--kind,
 hub's offline / back_online / water_running notices), for a sound made after the trial started. So a late
 alert from the previous trial, or a phone going offline, is never timed as this trial.
 
-Each trial waits for the hub to report the alert as SENT (or NOT SENT), then waits until --gap seconds
-have passed, because the hub allows one alert of each kind per room per minute (D26). 30 trials at
-the default gap take about 35 minutes.
+Each trial waits for the hub to report the alert as SENT (or NOT SENT), or with --setup phone for the
+phone's alert to appear in Firestore, then waits until --gap seconds have passed, because the hub and
+the phone allow one alert of each kind per room per minute (D26). 30 trials at the default gap take
+about 35 minutes.
 
 Rows are appended to --out (default results/exp1_alert_time.csv), so an interrupted run keeps
 the trials it finished, and later runs (phone only, slow network...) add to the same file.
