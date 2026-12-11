@@ -59,7 +59,7 @@ Two things to know:
    automatic time (NTP) on both before a run.
 2. **The last hop is not logged**: Telegram delivering to the family's phone. It's usually well under a
    second. To measure it, film both screens for a few trials. The family app cannot record `alertReceivedMs`:
-   the rules let it change only an alert's status (android/README.md, A8). Say in the report how we measured it.
+   the rules let it change only `status`, `answeredBy`, `seenAt` and `resolvedAt` (android/README.md, A8). Say in the report how we measured it.
 
 ## The 7 experiments
 

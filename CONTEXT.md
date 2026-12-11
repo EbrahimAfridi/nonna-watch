@@ -72,8 +72,9 @@ Leaving the house (labels and alerts only, ~150 bytes each)
   Hub  --events, heartbeat, alerts-->  Firestore
   Hub  --instant alert-->  Telegram bot API
   Firestore  <--settings (help words, languages, contacts)--  Family app
-  Hub, every 15 min (E9): routine check, long-silence check; listener-offline check (D29)
-       -> alerts -> FCM push from the hub to the family app (D48)
+  Hub, every 15 min (E9): routine check, long-silence check -> alerts
+  Hub, all the time (D29): a listener silent for 5 min -> "offline" alert
+  Every hub alert -> FCM push from the hub to the family app (D48)
   No Cloud Functions, Scheduler or Cloud Run: billing Path B, Spark only (D59, section 11)
 ```
 

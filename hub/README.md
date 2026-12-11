@@ -191,7 +191,7 @@ The build needs BuildKit: Docker Desktop, or Docker 23 or later (elsewhere set `
 The first build downloads about 400 MB, and Cloud Run pulls a 393 MB image. A build that fails on a
 slow connection keeps what it downloaded, so run it again. On a Mac with Apple Silicon the image runs
 under emulation, several times slower (a help word took 6 s instead of 1 to 3 s), so never time
-Experiment 1 in the container on a Mac: run the hub directly with `uv run nonna-hub serve`.
+Experiment 1 in the container on a Mac: run the hub directly with `uv run --env-file .env nonna-hub serve`.
 
 The image holds no secrets: pass `HUB_TOKEN` (and optionally `TELEGRAM_BOT_TOKEN`,
 `TELEGRAM_CHAT_ID`, `HUB_ID`) as environment variables, on Cloud Run through Secret Manager.
