@@ -19,7 +19,7 @@ the tools that measure, the raw results, and the charts.
 ```powershell
 cd experiments
 uv sync                      # Python libraries: matplotlib (charts), psutil (CPU)
-uv run pytest                # 25 tests, all should pass
+uv run pytest                # 37 tests, all should pass
 ```
 Experiment 4 also needs Whisper: `uv sync --extra whisper` (a big download). Experiment 5 needs `adb`, which
 comes with Android Studio (`platform-tools` folder). The hub itself is set up as in [hub/README.md](../hub/README.md).
@@ -36,6 +36,8 @@ comes with Android Studio (`platform-tools` folder). The hub itself is set up as
 | `battery` | Logs a phone's battery, temperature and the app's CPU over adb. |
 | `datavolume` | How much data leaves the house: streamed audio vs labels only. |
 | `testset` | The naming rules for recordings, so scripts know what each file should trigger. |
+| `esc50` | Fetches ESC-50 clips into `data/`: glass and crying to catch, household sounds that must not alert. |
+| `record_clips` | Records numbered takes from the laptop's microphone into `data/`, named by the rules. |
 | `detection` | Runs the hub over all recordings and scores what it caught and its false alarms. |
 | `whisper_sizes` | Whisper tiny vs base vs small on the help-word recordings: speed vs caught. |
 | `charts` | Every CSV in `results/` → a PNG in `charts/`. |
@@ -108,9 +110,34 @@ Streaming is fixed by the protocol: 32,012 bytes per second per listener, about 
 few hundred KB at most. Raw audio leaving the house: all of it for cloud, **none** for edge (Experiment 7).
 The cloud row is the formula for streaming every second to a hub in the cloud; it needs no Cloud Run.
 
-### 3. Detection quality
+### The test recordings (C6), for Experiments 3 and 4
 Recordings go in `data/`, named by the rules in `src/nonna_exp/testset.py`:
-`help_it_anna_03.wav`, `thud_bag_07.wav`, `glass_esc50_12.wav`, `kitchen_tap_04.wav`, `tv_rai1_01.wav`, ...
+`help_it_anna_03.wav`, `thud_bag_07.wav`, `kitchen_tap_04.wav`, `tv_rai1_01.wav`, ... Two tools make them:
+```powershell
+uv run python -m nonna_exp.esc50                                  # once: downloads ESC-50 (about 600 MB), copies 350 clips
+uv run python -m nonna_exp.record_clips help_it_ebrahim --takes 5 # press Enter, say "aiuto", five times
+```
+`record_clips` numbers the takes after the ones already there, so nothing is overwritten, and warns when a take
+is silent, too quiet or clipped. On a Mac, allow microphone access for the terminal (or VS Code) the first time.
+
+| What | Command | Target (CONTEXT.md, C6) |
+|---|---|---|
+| Glass, crying, 27 household classes | `esc50` | all 80 glass/crying, 10 per household class |
+| Help words, each language you speak | `record_clips help_<lang>_<you> --takes 5` | 20 per language, e.g. 4 people x 5 |
+| Ordinary talk, no help word | `record_clips speech_<lang>_<you> --takes 5 --seconds 6` | 5 per language |
+| Thuds (a heavy bag dropped) | `record_clips thud_bag --takes 20` | 20 |
+| Screams or loud shouts | `record_clips scream_<you> --takes 10` | 10 |
+| Smoke alarm (its test button) | `record_clips smoke_alarm --takes 3` | 3 |
+| Kitchen and household sounds | `record_clips kitchen_tap --takes 5` (also `kitchen_dishes`, ...) | 5 of a few kinds |
+| TV or radio in the room | `record_clips tv_rai1 --seconds 3600` | 1 to 2 hours in all |
+
+`<lang>` is `it`, `en`, `hi`, `ur` or `bs`. For a language nobody speaks, a Mac voice can say the help word
+(`say -v '?'` lists them); name the speaker after the voice so the report can count them apart:
+`say -v Alice -o data/help_it_alice_01.wav --data-format=LEI16@16000 "aiuto"`.
+Ask before recording anyone; `data/` stays out of git and nothing is uploaded. ESC-50 is CC BY-NC 3.0: cite it
+(K. J. Piczak, 2015).
+
+### 3. Detection quality
 ```powershell
 uv run python -m nonna_exp.detection data/*.wav --languages it,en,hi,ur,bs
 ```
