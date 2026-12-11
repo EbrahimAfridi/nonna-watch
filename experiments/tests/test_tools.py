@@ -12,7 +12,18 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from nonna_exp import battery, charts, datavolume, detection, esc50, hublog, phonealerts, record_clips, trials
+from nonna_exp import (
+    battery,
+    charts,
+    datavolume,
+    detection,
+    esc50,
+    hublog,
+    phonealerts,
+    record_clips,
+    trials,
+    tts_clips,
+)
 from nonna_exp.testset import parse
 
 HUB_OUTPUT = """\
@@ -421,3 +432,17 @@ def test_a_take_is_saved_as_16_khz_mono_and_cut_to_its_length(tmp_path, monkeypa
     with wave.open(str(tmp_path / "thud_bag_01.wav")) as w:
         assert (w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()) == (16_000, 1, 2, 20_000)
     assert len(samples) == 20_000
+
+
+# ------------------------------------------------------------------ tts_clips
+
+def test_synthetic_clips_are_named_so_the_test_set_reads_them_right():
+    help_clips = list(tts_clips.clips("help", tts_clips.HELP, 20))
+    talk = list(tts_clips.clips("speech", tts_clips.SPEECH, 5))
+    names = [name for *_, name in help_clips + talk]
+    assert len(names) == len(set(names)) == 5 * 20 + 4 * 5
+    for _text, _voice, _rate, name in help_clips:
+        clip = parse(Path(name))
+        assert clip.expect_help and name.split("_")[2].startswith("tts")
+        assert clip.lang == name.split("_")[1]
+    assert all(parse(Path(name)).negative and not parse(Path(name)).expect_help for *_, name in talk)

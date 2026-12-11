@@ -19,7 +19,7 @@ the tools that measure, the raw results, and the charts.
 ```powershell
 cd experiments
 uv sync                      # Python libraries: matplotlib (charts), psutil (CPU)
-uv run pytest                # 37 tests, all should pass
+uv run pytest                # 38 tests, all should pass
 ```
 Experiment 4 also needs Whisper: `uv sync --extra whisper` (a big download). Experiment 5 needs `adb`, which
 comes with Android Studio (`platform-tools` folder). The hub itself is set up as in [hub/README.md](../hub/README.md).
@@ -38,6 +38,7 @@ comes with Android Studio (`platform-tools` folder). The hub itself is set up as
 | `testset` | The naming rules for recordings, so scripts know what each file should trigger. |
 | `esc50` | Fetches ESC-50 clips into `data/`: glass and crying to catch, household sounds that must not alert. |
 | `record_clips` | Records numbered takes from the laptop's microphone into `data/`, named by the rules. |
+| `tts_clips` | Makes help-word and ordinary-talk clips with the Mac's own voices, when nobody can record. |
 | `detection` | Runs the hub over all recordings and scores what it caught and its false alarms. |
 | `whisper_sizes` | Whisper tiny vs base vs small on the help-word recordings: speed vs caught. |
 | `charts` | Every CSV in `results/` → a PNG in `charts/`. |
@@ -131,9 +132,11 @@ is silent, too quiet or clipped. On a Mac, allow microphone access for the termi
 | Kitchen and household sounds | `record_clips kitchen_tap --takes 5` (also `kitchen_dishes`, ...) | 5 of a few kinds |
 | TV or radio in the room | `record_clips tv_rai1 --seconds 3600` | 1 to 2 hours in all |
 
-`<lang>` is `it`, `en`, `hi`, `ur` or `bs`. For a language nobody speaks, a Mac voice can say the help word
-(`say -v '?'` lists them); name the speaker after the voice so the report can count them apart:
-`say -v Alice -o data/help_it_alice_01.wav --data-format=LEI16@16000 "aiuto"`.
+`<lang>` is `it`, `en`, `hi`, `ur` or `bs`. When nobody can record, the Mac's own voices can stand in:
+`uv run python -m nonna_exp.tts_clips` makes 20 help-word clips per language and 5 of ordinary talk, with
+speakers named `tts...` (`help_it_ttsgrandma_01.wav`) so the report can keep them apart from real voices. Hindi,
+Urdu and Bosnian have one voice each (Urdu uses the Hindi voice, Bosnian a Croatian one), so say so when quoting
+their numbers.
 Ask before recording anyone; `data/` stays out of git and nothing is uploaded. ESC-50 is CC BY-NC 3.0: cite it
 (K. J. Piczak, 2015).
 
