@@ -12,7 +12,7 @@ rules. The full requirements are in [docs/project-requirements.pdf](docs/project
 ```
 hub/           Python hub (edge AI): YAMNet, VAD, Whisper, rules, Firestore sync
 android/       Kotlin: :listener, :family, :core
-cloud/         Firebase functions, seed scripts, Terraform
+cloud/         Firestore rules, routine checks, seed script, Telegram bot
 experiments/   harness scripts, CSV results, charts
 docs/          requirements, API contract, schema
 ```

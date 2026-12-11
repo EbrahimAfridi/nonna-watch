@@ -1,8 +1,9 @@
 # experiments/: measuring Nonna Watch (Track B, C7 and C9)
 
-The requirements ask for 7 experiments on three setups: **edge** (the laptop hub), **cloud** (the same hub
-on Cloud Run in Milan) and **phone-only** (YAMNet on the phone). Each runs **at least 30 times**, and we report
-the **average and the worst case**. This folder has the tools that measure, the raw results, and the charts.
+The requirements ask for 7 experiments on three setups: edge, cloud (Cloud Run) and phone-only. Billing
+Path B (D59) dropped Cloud Run, so we run them on two: **edge** (the laptop hub) and **phone-only** (YAMNet on
+the phone). Each runs **at least 30 times**, and we report the **average and the worst case**. This folder has
+the tools that measure, the raw results, and the charts.
 
 | Folder | What's in it | In git? |
 |---|---|---|
@@ -18,7 +19,7 @@ the **average and the worst case**. This folder has the tools that measure, the 
 ```powershell
 cd experiments
 uv sync                      # Python libraries: matplotlib (charts), psutil (CPU)
-uv run pytest                # 17 tests, all should pass
+uv run pytest                # 21 tests, all should pass
 ```
 Experiment 4 also needs Whisper: `uv sync --extra whisper` (a big download). Experiment 5 needs `adb`, which
 comes with Android Studio (`platform-tools` folder). The hub itself is set up as in [hub/README.md](../hub/README.md).
@@ -49,7 +50,7 @@ bathroom     14:03:12.5   ALERT        help_word aiuto   received +0.3 s, detect
 bathroom     14:03:12.5   SENT         +2.1 s after the sound
 ```
 
-- **received** = the audio reached the hub (Wi-Fi, or the internet for Cloud Run)
+- **received** = the audio reached the hub over the home Wi-Fi
 - **detected** = the AI decided it's an alert
 - **sent** = Telegram accepted the message
 
@@ -57,22 +58,22 @@ Two things to know:
 1. **Clocks must agree.** "Captured" comes from the phone's clock and the rest from the laptop's. Turn on
    automatic time (NTP) on both before a run.
 2. **The last hop is not logged**: Telegram delivering to the family's phone. It's usually well under a
-   second. To measure it, film both screens for a few trials, or let the family app record `alertReceivedMs`
-   (FCM, A8). Say in the report which one we did.
+   second. To measure it, film both screens for a few trials. The family app cannot record `alertReceivedMs`:
+   the rules let it change only an alert's status (android/README.md, A8). Say in the report how we measured it.
 
 ## The 7 experiments
 
 | # | Question | Tool | Needs | Who / when |
 |---|---|---|---|---|
-| 1 | How fast does the family hear about a fall? | `trials` (+ `charts`) | hub running; a real phone or a recording | when the hub + listener work (M3) |
+| 1 | How fast does the family hear about a fall? | `trials` (+ `charts`) | hub running; a real phone or a recording | edge: **can run now**; phone-only: needs the Firestore reader (below) |
 | 2 | How much data leaves the house? | `datavolume` | nothing (formula), or a real day in Firestore | **can run now** |
 | 3 | How good is the detection? | `detection` | the test recordings (C6) | after C6 |
 | 4 | Which Whisper size is enough? | `whisper_sizes` | help-word recordings (C6) | after C6 |
-| 5 | What does it cost the phone? | `battery` | a phone with the listener app, adb over Wi-Fi | when the listener app + phone-only mode work (A10) |
-| 6 | What happens on a bad network? | `trials --network slow` | as Exp. 1, plus clumsy (Windows) to slow the network | with Exp. 1 |
+| 5 | What does it cost the phone? | `battery` | a phone with the listener app, adb over Wi-Fi | **can run now** |
+| 6 | What happens on a bad network? | `trials --network slow` | as Exp. 1, plus clumsy (Windows) or Network Link Conditioner (Mac) to slow the network | with Exp. 1 |
 | 7 | How private is it? | `datavolume` (the raw-audio column) | nothing | **can run now** |
 
-### 1. Alert speed: edge vs cloud vs phone-only
+### 1. Alert speed: edge vs phone-only
 ```powershell
 # terminal 1
 uv run python -m nonna_exp.record_hub
@@ -81,9 +82,9 @@ uv run python -m nonna_exp.trials --setup edge --clip data/help_it_anna_01.wav -
 # or by hand with a real phone
 uv run python -m nonna_exp.trials --setup edge --label "real phone, shout aiuto"
 ```
-For **cloud**, point the fake phone at Cloud Run: `--setup cloud --hub-url wss://<url>/ws/listener` (after C8).
-For **phone-only**, the phone itself raises the alert (A10) and writes `timings` into the alert in Firestore,
-so those rows come from Firestore, not `hub.log`. That reader is added once A10 exists.
+For **phone-only**, the phone itself raises the alert (A10) and writes `timings` (`capturedMs`, `aiDoneMs`,
+`alertSentMs`) into the alert in Firestore, so those rows come from Firestore, not `hub.log`. A10 is done, but
+the reader is not written yet, so `trials` cannot collect phone-only rows so far.
 Each trial only counts an alert from its own room (and `--kind`, if given) for a sound made after the trial
 started, so a late alert from the trial before, or a phone going offline, is never timed by mistake.
 Trials are 65 s apart, because the hub sends at most one alert of each kind per room per minute.
@@ -95,6 +96,7 @@ uv run python -m nonna_exp.datavolume --listeners 3 --from-firestore --day 2026-
 ```
 Streaming is fixed by the protocol: 32,012 bytes per second per listener, about **2.77 GB a day**. Labels are a
 few hundred KB at most. Raw audio leaving the house: all of it for cloud, **none** for edge (Experiment 7).
+The cloud row is the formula for streaming every second to a hub in the cloud; it needs no Cloud Run.
 
 ### 3. Detection quality
 Recordings go in `data/`, named by the rules in `src/nonna_exp/testset.py`:
@@ -120,8 +122,10 @@ uv run python -m nonna_exp.battery --mode local --minutes 60
 Start both runs at a similar battery level, screen off, same room temperature.
 
 ### 6. Bad network
-Install **clumsy** (free, Windows), set "Lag" (e.g. 300 ms) and "Drop" (e.g. 5%) on the laptop, then repeat
-Experiment 1 with `--network slow`. Both runs go into the same CSV, and `charts` draws them side by side.
+Without Cloud Run (D59) this compares the edge on a normal and on a slowed network. Install **clumsy** (free,
+Windows) or **Network Link Conditioner** (Mac, in Apple's Additional Tools for Xcode), set a lag (e.g. 300 ms)
+and a drop rate (e.g. 5%) on the laptop, then repeat Experiment 1 with `--network slow`. Both runs go into the
+same CSV, and `charts` draws them side by side.
 
 ### Laptop CPU (asked for in the requirements: "laptop CPU")
 ```powershell

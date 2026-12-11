@@ -280,8 +280,9 @@ new sound or alert appears about a second after the hub writes it.
   notifications (A8).
 - **Settings**: the home's languages, help words per language (separated by commas), and family
   contacts. Save writes only these fields, which the rules allow; what someone else saves shows up
-  until you start editing. The hub does not read them yet: until E8 it uses its own help words
-  (`hub/nonna_hub/help_words.py`) and the languages it was started with (D44).
+  until you start editing. The hub follows them live (E8, D53): a saved change reaches the phones
+  already connected, without a restart. A hub started with `--languages` uses those languages
+  instead of the saved ones.
 
 Push notifications and call buttons came with A8, the timeline chart and the offline copy in Room
 with A9 (below).
@@ -347,20 +348,25 @@ with A9 (below).
   Sign out first removes the id and unregisters the phone (at most 5 s without network; sign-out
   then goes ahead, and FCM still refuses messages to an unregistered phone).
 
-Not yet, and not the app's part:
+Done by the hub, not the app:
 
-- **Nobody sends the pushes yet.** On Spark there are no Cloud Functions; the hub can send them
-  with the Firebase Admin SDK (FCM is free on Spark), as below. Until then, test with the Firebase
-  console (below); alerts still reach Telegram and the Alerts tab.
-- **The hub does not forward the recording yet.** It must read `homes/{id}.checkInClip` and send
-  `checkin_clip` to the listener phones (docs/api-contract.md); the listener already plays it (A6).
+- **The pushes.** On Spark there are no Cloud Functions, so the hub sends them with the Firebase
+  Admin SDK (FCM is free on Spark): one for every alert it raises, and again when the alert's voice
+  check result or follow-up comes (D48, D52, `hub/nonna_hub/push.py`). Phone-only alerts (A10)
+  get no push. To test the app without the hub, use the Firebase console (below).
+- **The recording.** The hub reads `homes/{id}.checkInClip` and sends it to each listener phone
+  as `checkin_clip` (docs/api-contract.md), when the phone connects and again whenever the
+  recording changes (E8, D49). The listener plays it (A6).
+
+Left out:
+
 - `timings.alertReceivedMs`: the schema says the family app adds it, but the rules let the app
   change only `status`, `answeredBy`, `seenAt` and `resolvedAt`, so it is left out.
 
 ### The push message
 
-For whoever sends the alerts (the hub, or a Cloud Function under Path A). One FCM message per
-alert, to each phone of each member of the home:
+What the hub sends (`hub/nonna_hub/push.py`). One FCM message per alert, to each phone of each
+member of the home:
 
 - **To:** every id in `users/{uid}.fcmInstallationIds` of each user whose `email` is in
   `homes/{homeId}.memberEmails`. Send it with `fid`, not `token`: these are installation ids.
@@ -513,7 +519,8 @@ the Firebase project (D42).
 - **Hub**: streams to the hub on the home network, as before.
 - **Cloud**: the same protocol to the hub's Cloud Run copy (C8), with its own address
   (`wss://…/ws/listener`) and token. Both addresses are kept, so switching for an experiment needs
-  no retyping.
+  no retyping. Unused: C8 was dropped with billing Path B (D59), so there is no Cloud Run hub to
+  connect to.
 - **Phone only**: no hub. The phone runs YAMNet itself and writes alerts to Firestore.
 
 ### What phone-only mode does
@@ -545,8 +552,9 @@ the Firebase project (D42).
 What it does **not** do (D4): no help words ("aiuto" needs Whisper), and no "Are you okay?"
 question, because the phone cannot understand the answer; so a thud or glass alerts without it,
 unlike the hub. No running-water notice, no timeline events and no light changes (the rules do
-not let a phone write them), and so the light sensor stays off. Nothing sends pushes yet in any
-mode; the family sees the alert in the family app's Alerts tab.
+not let a phone write them), and so the light sensor stays off. No push and no Telegram message
+either: the hub sends those only for its own alerts. The family sees the alert in the family app's
+Alerts tab.
 
 The screen shows "Phone only: alerts go to Maria's home · 2 alerts saved", **"Hearing: water
 (Water tap, faucet, 64 %)"** (the strongest sound on the list in the last second, to check a test

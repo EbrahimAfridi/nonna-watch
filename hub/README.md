@@ -172,7 +172,11 @@ answered, or that the question could not play.
 uv run pytest
 ```
 
-## Container for Cloud Run (E10)
+## Container (E10)
+
+Billing Path B (D59) dropped Cloud Run (C8), so nothing deploys this image. It stays for anyone
+who wants to run the hub in a container; the Cloud Run notes below apply only if Cloud Run comes
+back.
 
 `hub/Dockerfile` builds the same hub with YAMNet and Whisper inside, so a cold start downloads
 nothing. Build it from the repository root, because the hub uses the `cloud/` package for the
@@ -186,15 +190,15 @@ docker run --rm -p 8080:8080 -e HUB_TOKEN=<token> nonna-hub
 The build needs BuildKit: Docker Desktop, or Docker 23 or later (elsewhere set `DOCKER_BUILDKIT=1`).
 The first build downloads about 400 MB, and Cloud Run pulls a 393 MB image. A build that fails on a
 slow connection keeps what it downloaded, so run it again. On a Mac with Apple Silicon the image runs
-under emulation, several times slower (a help word took 6 s instead of 1 to 3 s), so time
-Experiment 1 on Cloud Run, not on the Mac.
+under emulation, several times slower (a help word took 6 s instead of 1 to 3 s), so never time
+Experiment 1 in the container on a Mac: run the hub directly with `uv run nonna-hub serve`.
 
 The image holds no secrets: pass `HUB_TOKEN` (and optionally `TELEGRAM_BOT_TOKEN`,
 `TELEGRAM_CHAT_ID`, `HUB_ID`) as environment variables, on Cloud Run through Secret Manager.
 Arguments after the image name replace the default command, for example
 `nonna-hub serve --languages it,en,hi`.
 
-Cloud Run settings that matter for the hub (C8):
+Cloud Run settings that matter for the hub (C8, dropped by D59; kept in case it comes back):
 
 - `--memory 1Gi --cpu 2`: the hub needs about 0.5 GB, and Whisper is faster with two CPUs.
 - `--timeout 3600`: Cloud Run cuts a WebSocket after the request timeout (at most 60 min); the

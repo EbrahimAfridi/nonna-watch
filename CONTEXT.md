@@ -55,7 +55,7 @@ runs the AI on the audio and deletes it immediately. Only short text labels like
 | D14 | We do **not** force GPS, CameraX, OpenCV or ML Kit. ML Kit has no audio API. Those form boxes stay unticked. | |
 | D15 | **Daily Gemini summary** is optional and last. It earns nothing on the form. | |
 | D16 | **ESP32 microphone** (€12) and **travel router** (€25) are not bought unless the group decides otherwise after everything else works. | |
-| D17 | **Billing: pending group decision (see section 11).** No GCP education credits exist. | |
+| D17 | **Billing: Path B, Spark plan only, no card (D59, section 11).** No GCP education credits exist. | |
 | D18 | Repo is a **monorepo** on GitHub (see section 6). One branch per track, merged to `main` daily. `main` must always run the end-to-end demo once it first works. | |
 | D19 | **No AI attribution anywhere in git.** Commit messages, PR titles, PR bodies and branch names never contain trailers or notes like `Co-Authored-By: Claude`, `Generated with Claude Code`, `Written with ChatGPT`, or any "AI helped write this" line. Many assistants add these by default at the end of a commit message; tell yours not to, and strip them if they appear. Commit messages explain why, not what. | Group preference. Applies to every teammate and every assistant. |
 
@@ -72,9 +72,9 @@ Leaving the house (labels and alerts only, ~150 bytes each)
   Hub  --events, heartbeat, alerts-->  Firestore
   Hub  --instant alert-->  Telegram bot API
   Firestore  <--settings (help words, languages, contacts)--  Family app
-  Cloud Functions + Scheduler (or a hub loop, see section 11): routine check, long-silence
-       check, listener-offline check -> alerts -> FCM push to family app
-  Cloud Run (Milan, europe-west8): same hub container, used only for the edge-vs-cloud experiment
+  Hub, every 15 min (E9): routine check, long-silence check; listener-offline check (D29)
+       -> alerts -> FCM push from the hub to the family app (D48)
+  No Cloud Functions, Scheduler or Cloud Run: billing Path B, Spark only (D59, section 11)
 ```
 
 ### Event written to Firestore
@@ -118,7 +118,7 @@ Security rules: a signed-in family member can read/write only the homes they are
 | Family app | Kotlin, Firebase Auth (Google Sign-In), Firestore snapshots as Flow, FCM push with "Call Maria / Call neighbour / Call 112" actions, timeline chart on Canvas, settings, Room cache, MVVM, unit tests |
 | Phone-only mode | MediaPipe Audio Classifier (default model is YAMNet) via LiteRT, inside the listener app behind a "target: hub / cloud / local" setting |
 | Hub | Python 3.12, FastAPI, `websockets`, YAMNet TFLite, `silero-vad`, `faster-whisper`, `firebase-admin`, `python-telegram-bot` or raw HTTP |
-| Cloud | Firebase (Firestore, Auth, FCM, Hosting if needed), Cloud Functions + Cloud Scheduler, Cloud Run, Terraform (only if billing exists, see section 11) |
+| Cloud | Firebase on the Spark plan (Firestore, Auth, FCM). No Cloud Functions, Cloud Scheduler, Cloud Run or Terraform: billing Path B (D59, section 11) |
 | Experiments | Python scripts, CSV results, matplotlib charts; `tc netem` (Linux), Network Link Conditioner (Mac), `clumsy` (Windows); ESC-50 dataset + our own recordings |
 
 ## 6. Repository layout
@@ -131,7 +131,7 @@ nonna-watch/
   docs/                   requirements PDF, API contract, schema, slides later
   hub/                    Python hub (uv project)
   android/                one Gradle project: :listener, :family, :core modules
-  cloud/                  functions/, terraform/, seed scripts
+  cloud/                  Firestore rules, routine checks, seed script, Telegram bot
   experiments/            harness scripts, raw CSVs, charts
 ```
 
@@ -156,8 +156,8 @@ only hard rule is that a milestone is not "done" until the test for it passes on
 - S1. Done: `docs/api-contract.md` (protocol 1). Hub WebSocket + REST contract: `hello` /
   `welcome`, binary audio frames, `heartbeat`, `light`, `ask` / `ask_played`, `set_paused`,
   `checkin_clip`, REST `/health`, `/devices`, `/ask`. A codes against it.
-- S2. Firestore schema and security rules written down (`docs/firestore-schema.md`). B writes it;
-  Ebrahim and A code against it.
+- S2. Done: Firestore schema and security rules written down (`docs/firestore-schema.md`,
+  `cloud/firestore.rules`). B wrote it; Ebrahim and A code against it.
 
 ### Track: Edge AI (Ebrahim)
 
@@ -214,46 +214,65 @@ only hard rule is that a milestone is not "done" until the test for it passes on
 
 ### Track: Android (A)
 
-- A1. Android Studio, Gradle project with `:core`, `:listener`, `:family`. MVVM skeleton.
+- A1. Android Studio, Gradle project with `:core`, `:listener`, `:family`. MVVM skeleton. Done.
 - A2. Listener: foreground service (`foregroundServiceType="microphone"`,
   `FOREGROUND_SERVICE_MICROPHONE`), `AudioRecord` 16 kHz mono, audio as `Flow<ShortArray>`.
   Partial `WakeLock` + `WifiLock`. Document the "set battery to Unrestricted" step.
+  Done: `ListenerService` and `audio/MicRecorder.kt`; the battery step is in `android/README.md`.
 - A3. WebSocket client (OkHttp) streaming 1 s chunks per the contract; room name in settings;
-  reconnect loop with backoff; heartbeat.
+  reconnect loop with backoff; heartbeat. Done: `hub/HubLink.kt`.
 - A4. Canvas mic-level / waveform view (2D graphics box). Light sensor → "light on/off" event
-  (MEMS sensor box).
+  (MEMS sensor box). Done: `MicLevelChart.kt` and the light sensor (dark under 10 lux, bright
+  over 30). The hub only prints light changes; they do not reach Firestore or the family app.
 - A5. Room buffer: when the hub is unreachable, store local events and flush on reconnect.
-- A6. Play the "Are you okay?" clip when the hub sends `ask`; report back.
+  Done for light changes, the only thing a phone keeps (never audio, by the contract):
+  `light/LightBuffer.kt`, sent after the reconnect with their original time.
+- A6. Play the "Are you okay?" clip when the hub sends `ask`; report back. Done: the family's
+  recording, or the question by text-to-speech, then `ask_played` (D47).
 - A7. Family app: Google Sign-In, home selection, today's timeline from Firestore snapshots as
   Flow, alerts list with status, settings screen (help words per language, languages, contacts).
+  Done.
 - A8. FCM push: notification channel, "Call Maria / Call neighbour / Call 112" actions, mark
-  alert seen/resolved. Record and upload the check-in clip.
-- A9. Timeline chart on Canvas; Room cache of the timeline for offline viewing.
+  alert seen/resolved. Record and upload the check-in clip. Done: the hub sends the pushes (D48);
+  the clip is base64 in `homes/{id}.checkInClip` (Path B, D49).
+- A9. Timeline chart on Canvas; Room cache of the timeline for offline viewing. Done:
+  `TimelineChart.kt`; today's copy in Room, deleted at sign-out.
 - A10. Phone-only mode: MediaPipe Audio Classifier (YAMNet) on device, same detection rules for
   thud/scream/glass, alerts written to Firestore directly. "Target" setting: hub / cloud / local.
-- A11. Unit tests for ViewModels and any rule logic that lives on the phone.
+  Done: the hub's categories and rules for scream, distress, thud, glass and smoke alarm; alerts
+  and a heartbeat go to Firestore. The `cloud` target is unused since D59. Phone-only alerts get
+  no push and no Telegram message.
+- A11. Unit tests for ViewModels and any rule logic that lives on the phone. Done: tests in all
+  three modules (ViewModels, the phone's rules, the protocol, the Firestore mapping).
 
 ### Track: Cloud + experiments (B)
 
 - C1. Firebase project (Spark for now). Firestore, Auth with Google provider, FCM enabled.
-  `google-services.json` and a service-account key shared privately (never committed).
+  `google-services.json` and a service-account key shared privately (never committed). Done:
+  project `nonna-watch-team`, Firestore in `europe-west8`, both apps registered (D34).
 - C2. Telegram bot via BotFather; family group; bot can post to it. Add the professor to the
-  group for the demo.
-- C3. Firestore schema + security rules (S2), rules unit tests with the Firebase emulator.
+  group for the demo. Done: the bot posts to the group (D42), with `/status` and `/ask` (D43).
+- C3. Firestore schema + security rules (S2), rules unit tests with the Firebase emulator. Done:
+  `cloud/firestore.rules`, tests in `cloud/tests/rules/`.
 - C4. Seed script: 14 days of realistic fake events for a home, for the routine layer and demos.
+  Done: `nonna_cloud.seed`.
 - C5. Routine learner + checks: per room/sound/hour expected activity from history; "missing
   routine", "long silence at active time", "listener offline > 5 min". As Cloud Functions on a
   15-minute Cloud Scheduler if billing exists; otherwise as a Python module Ebrahim runs in the
-  hub (E9). Write the logic so it runs in both places.
+  hub (E9). Write the logic so it runs in both places. Done: `routine.py` (the logic) and
+  `checks.py` (Firestore); under Path B the hub runs them (`serve --routine-checks`, E9).
 - C6. Test set: 20 bag-drop thuds, 20 help words per language from real people (Italian,
   English, Hindi, Urdu, Bosnian), everyday kitchen sounds, 1–2 h of TV/radio, ESC-50 clips.
   Store outside the repo (big), share a link.
 - C7. Experiment harness: timing CSV from the hop timestamps, bytes-out counter, battery logger
   (`adb shell dumpsys battery`), CPU logger, 30-trial runner. Charts generated by script.
+  Done: `experiments/` (see its README). Missing: reading phone-only alert timings from
+  Firestore for Experiment 1.
 - C8. Dropped: Path B (D59). If billing exists: Cloud Run deploy of the hub image in `europe-west8`, `min-instances=0`,
   `max-instances=3`; Terraform for Cloud Run, Artifact Registry, Scheduler, Firestore.
 - C9. Run the 7 experiments (requirements PDF, "Experiments"), 30 trials each, on edge and
-  phone-only (Path B, D59). Slow network via netem / Link Conditioner / clumsy.
+  phone-only (Path B, D59). Slow network via netem / Link Conditioner / clumsy. Done so far:
+  Experiments 2 and 7, by formula (`experiments/results/exp2_data_volume.csv`).
 - C10. Slides, README polish, demo script.
 
 ### Integration milestones (in order)
