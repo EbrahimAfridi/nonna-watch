@@ -19,7 +19,7 @@ the tools that measure, the raw results, and the charts.
 ```powershell
 cd experiments
 uv sync                      # Python libraries: matplotlib (charts), psutil (CPU)
-uv run pytest                # 21 tests, all should pass
+uv run pytest                # 25 tests, all should pass
 ```
 Experiment 4 also needs Whisper: `uv sync --extra whisper` (a big download). Experiment 5 needs `adb`, which
 comes with Android Studio (`platform-tools` folder). The hub itself is set up as in [hub/README.md](../hub/README.md).
@@ -30,6 +30,7 @@ comes with Android Studio (`platform-tools` folder). The hub itself is set up as
 |---|---|
 | `record_hub` | Starts the hub and saves everything it prints to `hub.log` (UTF-8), while still showing it. |
 | `hublog` | Reads `hub.log` and pulls out each alert's timing (the hub prints them already, see below). |
+| `phonealerts` | Reads phone-only alerts and their timing from Firestore (Experiment 1, phone-only). |
 | `trials` | Runs an experiment 30 times. Either automatic (plays a recording through the hub's fake phone) or by hand (tells you when to shout at a real phone). One CSV row per trial. |
 | `cpu` | Logs the hub's CPU and memory on the laptop. |
 | `battery` | Logs a phone's battery, temperature and the app's CPU over adb. |
@@ -65,7 +66,7 @@ Two things to know:
 
 | # | Question | Tool | Needs | Who / when |
 |---|---|---|---|---|
-| 1 | How fast does the family hear about a fall? | `trials` (+ `charts`) | hub running; a real phone or a recording | edge: **can run now**; phone-only: needs the Firestore reader (below) |
+| 1 | How fast does the family hear about a fall? | `trials` (+ `charts`) | edge: hub running, a real phone or a recording; phone-only: the listener in phone-only mode, the service-account key | **can run now** |
 | 2 | How much data leaves the house? | `datavolume` | nothing (formula), or a real day in Firestore | **can run now** |
 | 3 | How good is the detection? | `detection` | the test recordings (C6) | after C6 |
 | 4 | Which Whisper size is enough? | `whisper_sizes` | help-word recordings (C6) | after C6 |
@@ -82,12 +83,21 @@ uv run python -m nonna_exp.trials --setup edge --clip data/help_it_anna_01.wav -
 # or by hand with a real phone
 uv run python -m nonna_exp.trials --setup edge --label "real phone, shout aiuto"
 ```
-For **phone-only**, the phone itself raises the alert (A10) and writes `timings` (`capturedMs`, `aiDoneMs`,
-`alertSentMs`) into the alert in Firestore, so those rows come from Firestore, not `hub.log`. A10 is done, but
-the reader is not written yet, so `trials` cannot collect phone-only rows so far.
+For **phone-only** there is no hub and no `hub.log`: the listener in phone-only mode (A10) raises the alert
+itself and writes it to Firestore with its hop times, and each trial reads it from there (`phonealerts`). Always
+by hand, near the phone, with the service-account key at `cloud/secrets/service-account.json` (or
+`GOOGLE_APPLICATION_CREDENTIALS` pointing at it):
+```powershell
+uv run python -m nonna_exp.trials --setup phone --room kitchen --kind scream --label "scream clip from a laptop"
+```
+The rows have the same columns as the hub's: `received_s` is 0 (the audio never leaves the phone), `detected_s`
+is when the phone decided, and `sent_s` is when Firestore stored the alert, the counterpart of "Telegram
+accepted". The phone has no help words (D4), so time a scream, a thud or glass.
+
 Each trial only counts an alert from its own room (and `--kind`, if given) for a sound made after the trial
 started, so a late alert from the trial before, or a phone going offline, is never timed by mistake.
-Trials are 65 s apart, because the hub sends at most one alert of each kind per room per minute.
+Trials are 65 s apart, because the hub, and the phone alone too, send at most one alert of each kind per room
+per minute.
 
 ### 2 and 7. Data leaving the house
 ```powershell

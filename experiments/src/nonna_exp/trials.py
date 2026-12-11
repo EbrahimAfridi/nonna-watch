@@ -5,10 +5,13 @@ Then, in a second terminal, from experiments/:
 
   Automatic, with a recording played through the hub's fake phone (no real phone needed):
     uv run python -m nonna_exp.trials --setup edge --clip data/help_it_anna_01.wav --room kitchen
-    uv run python -m nonna_exp.trials --setup cloud --hub-url wss://<cloud-run-url>/ws/listener --clip ...
 
   By hand, with a real phone (you make the sound when told):
     uv run python -m nonna_exp.trials --setup edge --label "real phone, shout aiuto"
+
+  Phone only (A10): no hub and no hub.log. The phone writes its own alert to Firestore, and each trial reads
+  it from there (phonealerts.py), with the service-account key. Always by hand, near the phone:
+    uv run python -m nonna_exp.trials --setup phone --room kitchen --kind scream --label "scream clip"
 
   A slow network for Experiment 6: turn on clumsy (Windows) first, and add --network slow.
 
@@ -21,7 +24,7 @@ have passed, because the hub allows one alert of each kind per room per minute (
 the default gap take about 35 minutes.
 
 Rows are appended to --out (default results/exp1_alert_time.csv), so an interrupted run keeps
-the trials it finished, and later runs (cloud, slow network...) add to the same file.
+the trials it finished, and later runs (phone only, slow network...) add to the same file.
 """
 
 from __future__ import annotations
@@ -32,10 +35,11 @@ import os
 import shutil
 import subprocess
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
 
-from nonna_exp import EXPERIMENTS, HUB, RESULTS, hub_env_file
+from nonna_exp import EXPERIMENTS, HUB, RESULTS, hub_env_file, phonealerts
 from nonna_exp.hublog import AlertTiming, HubLogReader
 
 NOT_TIMED = {"offline", "back_online", "water_running"}   # hub notices, not reactions to the trial's sound
@@ -118,12 +122,20 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--gap", type=float, default=65, help="seconds from one trial's start to the next")
     ap.add_argument("--timeout", type=float, default=90, help="give up on a trial after this many seconds")
     ap.add_argument("--out", type=Path, default=RESULTS / "exp1_alert_time.csv")
+    ap.add_argument("--home", default="maria", help="phone only: the home whose alerts are read from Firestore")
+    ap.add_argument("--emulator", action="store_true", help="phone only: read the Firestore emulator instead")
     args = ap.parse_args(argv)
 
-    if not args.hub_log.exists():
-        raise SystemExit(f"No hub log at {args.hub_log}. Start the hub with its output saved there (see hublog.py).")
-    reader = HubLogReader()
-    offset = args.hub_log.stat().st_size            # ignore everything the hub printed before we started
+    phone_only = args.setup == "phone"
+    if phone_only:
+        if args.clip:
+            raise SystemExit("Phone only has no hub to play --clip through. Make the sound near the phone.")
+        alerts = phonealerts.alerts_collection(args.home, args.emulator)
+    else:
+        if not args.hub_log.exists():
+            raise SystemExit(f"No hub log at {args.hub_log}. Start the hub with its output saved there (hublog.py).")
+        reader = HubLogReader()
+        offset = args.hub_log.stat().st_size        # ignore everything the hub printed before we started
 
     for n in range(1, args.trials + 1):
         t0 = time.monotonic()
@@ -137,8 +149,13 @@ def main(argv: list[str] | None = None) -> None:
         else:
             input(f"trial {n}/{args.trials}: make the sound now, then press Enter ")
         kinds = set(args.kind) if args.kind else None
-        alert, offset = wait_for_alert(args.hub_log, offset, reader, args.timeout,
-                                       accept=lambda a: belongs_to_trial(a, args.room, kinds, started_clock))
+        accept = partial(belongs_to_trial, room=args.room, kinds=kinds, started=started_clock)
+        if phone_only:
+            since = now.astimezone() - timedelta(seconds=CLOCK_SLACK_S)
+            alert = phonealerts.wait_for_phone_alert(
+                partial(phonealerts.alerts_since, alerts, since), args.timeout, accept)
+        else:
+            alert, offset = wait_for_alert(args.hub_log, offset, reader, args.timeout, accept=accept)
         if phone:
             try:
                 phone.wait(timeout=30)
