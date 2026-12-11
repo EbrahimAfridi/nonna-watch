@@ -250,8 +250,8 @@ voice, never the family's recording.
 The hub sends `checkin_clip` after the welcome when the family has recorded a question, and again
 when it changes. The phone keeps it in its private storage, replaces it with the next one, and
 deletes it when the family deletes theirs (`clip_id: null`). That recording is the family's
-message, not sound from the home, which is never saved. Until the family app can record one (A8)
-and the hub passes it on (E8), the phone always speaks the text.
+message, not sound from the home, which is never saved. The family records it in the family app
+(A8, Settings → Check-in question); without a recording, the phone speaks the text.
 
 ### Why the phone's voice goes through a file
 
