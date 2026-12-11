@@ -2,12 +2,14 @@
 
 import csv
 import random
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from nonna_exp import battery, charts, datavolume, detection, hublog, trials
+from nonna_exp import battery, charts, datavolume, detection, hublog, phonealerts, trials
 from nonna_exp.testset import parse
 
 HUB_OUTPUT = """\
@@ -260,3 +262,68 @@ def test_battery_chart_keeps_runs_apart_and_skips_charging(tmp_path, monkeypatch
             for m, lvl, charging in ((0, 90, "False"), (30, 87, "False"), (59, 100, "True"))]
     assert charts.battery(rows) is not None
     assert drawn == {"streaming 2026-12-01T10:00": [90, 87], "streaming 2026-12-02T10:00": [90, 87]}
+
+
+# ------------------------------------------------------------------ phone only: alerts read from Firestore
+
+SOUND_MS = 1_795_698_192_400
+
+
+def phone_alert(captured=SOUND_MS, decided=SOUND_MS + 850, room="kitchen", kind="scream", source="phone"):
+    """An alert document as the listener's phone-only mode writes it (PhoneSync.kt)."""
+    return {"type": kind, "severity": "alert", "room": room, "status": "sent", "source": source,
+            "timings": {"capturedMs": captured, "aiDoneMs": decided, "alertSentMs": decided + 5}}
+
+
+def stored(epoch_ms):
+    return datetime.fromtimestamp(epoch_ms / 1000, tz=UTC)
+
+
+def snapshot(doc, stored_ms):
+    return SimpleNamespace(to_dict=lambda: doc, create_time=stored(stored_ms))
+
+
+def test_a_phone_alert_is_timed_from_the_sound_until_firestore_stored_it():
+    a = phonealerts.timing(phone_alert(), stored(SOUND_MS + 1_620))
+    assert (a.room, a.kind, a.status) == ("kitchen", "scream", "sent")
+    assert (a.received_s, a.detected_s, a.sent_s) == (0.0, 0.85, 1.62)    # not the phone's alertSentMs
+
+
+def test_only_the_phones_own_alerts_with_timings_are_read():
+    hub = phone_alert(kind="thud", source="hub")
+    no_timings = {**phone_alert(kind="glass"), "timings": None}
+    found = phonealerts.phone_timings([snapshot(hub, SOUND_MS + 2_000), snapshot(no_timings, SOUND_MS + 2_000),
+                                       snapshot(phone_alert(), SOUND_MS + 1_000)])
+    assert [a.kind for a in found] == ["scream"]
+
+
+def test_a_phone_trial_waits_for_its_own_alert():
+    started = phonealerts.clock(SOUND_MS - 1_000)
+    before = phonealerts.timing(phone_alert(captured=SOUND_MS - 30_000, decided=SOUND_MS - 29_000),
+                                stored(SOUND_MS - 28_000))
+    other_room = phonealerts.timing(phone_alert(room="bathroom"), stored(SOUND_MS + 1_000))
+    ours = phonealerts.timing(phone_alert(), stored(SOUND_MS + 1_000))
+    answers = iter([[], [before, other_room, ours]])
+    accept = partial(trials.belongs_to_trial, room="kitchen", kinds=None, started=started)
+    assert phonealerts.wait_for_phone_alert(lambda: next(answers), 5, accept, poll_s=0) is ours
+    assert phonealerts.wait_for_phone_alert(lambda: [before], 0, accept, poll_s=0) is None
+
+
+def test_a_phone_only_run_writes_the_same_row_as_the_hubs(tmp_path, monkeypatch):
+    asked = []
+
+    def alerts_since(alerts, start):
+        asked.append(start)
+        sound = int(start.timestamp() * 1000) + 3_000             # 1 s after the trial began (start has 2 s slack)
+        return [phonealerts.timing(phone_alert(captured=sound, decided=sound + 900), stored(sound + 1_700))]
+
+    monkeypatch.setattr(phonealerts, "alerts_collection", lambda home, emulator: None)
+    monkeypatch.setattr(phonealerts, "alerts_since", alerts_since)
+    monkeypatch.setattr("builtins.input", lambda prompt: "")
+    out = tmp_path / "exp1.csv"
+    trials.main(["--setup", "phone", "--trials", "1", "--out", str(out)])
+    with out.open(encoding="utf-8") as f:
+        row = next(csv.DictReader(f))
+    assert (row["setup"], row["kind"], row["status"]) == ("phone", "scream", "sent")
+    assert (row["received_s"], row["detected_s"], row["sent_s"]) == ("0.0", "0.9", "1.7")
+    assert asked[0].tzinfo is not None                            # Firestore reads a naive time as UTC

@@ -1,6 +1,7 @@
 """Nonna Watch experiments (C7): tools that measure the system and draw the charts.
 
     hublog       read the hub's printed output and pull out each alert's timing
+    phonealerts  read phone-only alerts and their timing from Firestore
     trials       run an experiment N times (30 by default) and save one CSV row per trial
     cpu          log the laptop's CPU and memory while the hub runs
     battery      log a phone's battery, temperature and app CPU through adb
