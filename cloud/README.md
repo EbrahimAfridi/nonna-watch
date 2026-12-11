@@ -50,8 +50,8 @@ uv sync            # Python 3.12 + libraries, into cloud/.venv (not committed)
 ## Run the tests
 
 ```powershell
-npm run test:rules   # starts a throwaway Firestore emulator, runs 44 rules tests, stops it
-uv run pytest        # seed + routine tests (35), no emulator needed
+npm run test:rules   # starts a throwaway Firestore emulator, runs 52 rules tests, stops it
+uv run pytest        # seed, routine, checks and bot tests (51), no emulator needed
 ```
 
 **Why an emulator:** it's a copy of Firestore running on your laptop. It's free, it needs no internet,
