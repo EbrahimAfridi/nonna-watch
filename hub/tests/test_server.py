@@ -309,12 +309,12 @@ def test_ask_refuses_a_paused_room(client):
 
 
 @contextmanager
-def hub_hearing(classifier, whisper, sent, categorizer=None, sync=None, checker=None, push=None):
+def hub_hearing(classifier, whisper, sent, categorizer=None, sync=None, checker=None, push=None, languages=("it",)):
     hub = Hub(
         TOKEN,
         "test-hub",
         classifier,
-        lambda: SpeechListener(whisper, ["it"], DEFAULT_HELP_WORDS, find_speech=loud_parts),
+        lambda: SpeechListener(whisper, list(languages), DEFAULT_HELP_WORDS, find_speech=loud_parts),
         send_alert=sent.append,
         checkin_language="it",
         sync=sync,
@@ -358,6 +358,19 @@ def test_a_reassuring_answer_after_a_help_word_sends_a_follow_up(classifier):
     assert 'Help word "aiuto"' in sent[0]
     assert 'the answer to the check-in question was "sto bene"' in sent[1]
 
+
+
+def test_the_question_is_asked_in_the_language_of_the_help_word(classifier):
+    start = now_ms()
+    english = FakeWhisper({"it": "Elp!", "en": "Help!"})
+    with hub_hearing(classifier, english, [], languages=("it", "en")) as client, phone(client) as websocket:
+        [ask] = stream(websocket, start, [0.5, 0])
+    assert (ask["text"], ask["lang"]) == ("Are you okay?", "en-US")
+
+    urdu = FakeWhisper({"it": "Madotte", "ur": "مدد"})
+    with hub_hearing(classifier, urdu, [], languages=("it", "ur")) as client, phone(client) as websocket:
+        [ask] = stream(websocket, start, [0.5, 0])
+    assert ask["lang"] == "ur-PK"
 
 def test_an_alert_rings_the_family_app_and_its_follow_up_replaces_it_quietly(classifier):
     push = FakePush()

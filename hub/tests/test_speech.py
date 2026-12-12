@@ -27,6 +27,13 @@ def test_speech_is_written_down_in_every_language_after_half_a_second_of_silence
     assert whisper.calls == [(2 * SECOND, "it"), (2 * SECOND, "en")]
 
 
+
+def test_a_help_word_keeps_the_language_it_was_heard_in():
+    whisper = FakeWhisper({"it": "Elp!", "en": "Help!"})
+    [said] = listen(listener_for(whisper, ("it", "en")), [0.5, 0])
+
+    assert (said.help_words, said.help_language) == (["help"], "en")
+
 def test_silence_is_neither_kept_nor_written_down():
     whisper = FakeWhisper({"it": "pronto"})
     heard = listen(listener_for(whisper), [0] * 30 + [0.5, 0])
