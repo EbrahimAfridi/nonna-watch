@@ -197,7 +197,8 @@ only hard rule is that a milestone is not "done" until the test for it passes on
   Done: `voice_check.py` and the flow in `server.py`, as the table in section 4 says. Speech
   while the question plays is ignored; any negation never counts as fine, and one right beside a
   fine word ("non sto bene", "not okay") alerts at once as not okay; the
-  question is asked in the home's first language (D27). Checked through a fake phone: "aiuto" →
+  question is asked in the home's first language (D27), or after a help word in the word's own
+  language, unless the family saved a recording, which the phone always plays. Checked through a fake phone: "aiuto" →
   alert → "Stai bene?" → "sì, sto bene" → follow-up.
 - E8. Multi-room, smoke alarm, long-running water; hub config from `homes/{id}` settings.
   Done: one listener per room (E4), smoke alarm (E5), a gentle notice after 20 min of running

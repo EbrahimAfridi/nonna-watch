@@ -32,6 +32,7 @@ class Utterance:
     end_ms: int
     texts: dict[str, str]  # what Whisper wrote, by language
     help_words: list[str]  # help words found in any of the texts
+    help_language: str | None = None  # the first language, in the home's order, whose text had one
 
 
 class Transcriber:
@@ -126,10 +127,12 @@ class SpeechListener:
         speech = self._audio[start:end]
         texts = {language: self._transcribe(speech, language) for language in self._languages}
         found = [
-            word for language, text in texts.items() for word in find_help_words(text, self._help_words[language])
+            (language, word)
+            for language, text in texts.items()
+            for word in find_help_words(text, self._help_words[language])
         ]
-        unique = list(dict.fromkeys(found))  # "bachao" can match in both Hindi and Urdu
-        return Utterance(self._ms(start), self._ms(end), texts, unique)
+        unique = list(dict.fromkeys(word for _, word in found))  # "bachao" can match in both Hindi and Urdu
+        return Utterance(self._ms(start), self._ms(end), texts, unique, found[0][0] if found else None)
 
     def _keep_from(self, sample: int) -> None:
         sample = max(0, sample)

@@ -151,8 +151,11 @@ only fake history, so it would report missing routines every day.
 
 ## Voice check
 
-The phone asks "Are you okay?" (in the home's first language, so `Stai bene?` for `--languages
-it,en`) and the hub listens for 30 s after the question ends:
+The phone asks "Are you okay?" and the hub listens for 30 s after the question ends. After a help
+word it asks in the language the word was heard in ("madad" → `کیا آپ ٹھیک ہیں؟`, "help" →
+`Are you okay?`), otherwise in the home's first language (`Stai bene?` for `--languages it,en`).
+A recording the family saved in the family app always plays instead, whatever the language: the
+phone decides that. Delete it to hear the question in each help word's language.
 
 - Thud or glass: the hub asks first and alerts only on a help word, "not okay", no answer, or a
   phone that cannot play the question.

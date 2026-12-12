@@ -206,12 +206,16 @@ class Hub:
         alert_sent: bool = False,
         reason: str = "manual",
         detected: tuple[int, int] | None = None,
+        language: str | None = None,
     ) -> VoiceCheck:
         """Have the phone ask "Are you okay?", then wait for the answer in the background.
 
-        A paused phone is not asked: its microphone is off, so it could not hear the answer.
+        Asked in `language` (the help word's) when given, otherwise in the home's first language. A
+        recording the family saved plays instead, whatever the language: the phone decides that
+        (docs/api-contract.md, ask). A paused phone is not asked: its microphone is off, so it could
+        not hear the answer.
         """
-        text, lang = self._question
+        text, lang = QUESTIONS.get(language, self._question)
         check = VoiceCheck(f"{listener.room}-{now_ms()}", alert.kind if alert else reason, alert, alert_sent, detected)
         if self.home:
             check.fine_words = self.home.fine_words
@@ -373,10 +377,13 @@ class Hub:
         print_help(listener.room, said)
         if check:
             check.hear(said)
-        await self._act_on(listener, listener.rules.on_speech(said))
+        await self._act_on(listener, listener.rules.on_speech(said), language=said.help_language)
 
-    async def _act_on(self, listener: Listener, alerts: list[Alert]) -> None:
-        """Send each alert, with the voice check first or after it (CONTEXT.md section 4)."""
+    async def _act_on(self, listener: Listener, alerts: list[Alert], language: str | None = None) -> None:
+        """Send each alert, with the voice check first or after it (CONTEXT.md section 4).
+
+        language: the one a help word was heard in, so the question is asked in it.
+        """
         # Ask through the room's current phone: audio left over from a replaced connection can still
         # raise an alert, but only the connection that replaced it can play the question.
         asker = self.listeners.get(listener.room, listener)
@@ -393,7 +400,7 @@ class Hub:
             self._raise_alert(listener, alert, checking=checking)
             if checking:
                 try:
-                    await self.start_voice_check(asker, alert, alert_sent=True)
+                    await self.start_voice_check(asker, alert, alert_sent=True, language=language)
                 except PHONE_GONE:
                     self._update_alert(listener.room, alert, {"voiceCheck": {"asked": True, "result": "not_played"}})
 
