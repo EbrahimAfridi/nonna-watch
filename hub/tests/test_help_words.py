@@ -1,4 +1,4 @@
-from nonna_hub.help_words import DEFAULT_HELP_WORDS, find_phrases, words
+from nonna_hub.help_words import DEFAULT_HELP_WORDS, find_help_words, find_phrases, words
 
 
 def test_case_punctuation_and_stretched_shouts_do_not_matter():
@@ -39,3 +39,20 @@ def test_urdu_matches_when_whisper_adds_vowel_marks():
 def test_a_phrase_matches_only_as_a_whole():
     assert find_phrases("ok, I'm fine now", ["i'm fine"]) == ["i'm fine"]
     assert find_phrases("I'm not fine", ["i'm fine"]) == []
+
+
+def test_a_help_word_counts_in_a_call_for_help_even_a_long_one():
+    assert find_help_words("Help!", ["help"]) == ["help"]
+    assert find_help_words("Help, I fell down in the kitchen and I can't get up, please help me", ["help"]) == ["help"]
+    assert find_help_words("Aiuto, aiuto, sono caduta in cucina, non riesco ad alzarmi, aiutatemi",
+                           DEFAULT_HELP_WORDS["it"]) == ["aiuto", "aiutatemi"]
+
+
+def test_a_help_word_in_a_long_stretch_of_talk_is_not_a_call():
+    made_up = ("I'm going to help you now. I'm going to tell you everything that I've told you before. "
+               "I'm going to go to the temple.")       # Whisper, writing English that nobody spoke
+    assert find_help_words(made_up, ["help"]) == []
+
+
+def test_whisper_stuck_repeating_a_help_word_is_still_a_call():
+    assert find_help_words("Help! " * 30, ["help"]) == ["help"]

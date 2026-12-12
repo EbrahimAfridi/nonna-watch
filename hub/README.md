@@ -42,6 +42,11 @@ time: on the M1, a 2 s phrase takes 0.7 s to write down in two languages and 2 s
 8 s of speech 1.4 s and 3.8 s. A help word is reported about 1 to 3 s after the person stops
 speaking.
 
+A help word counts only in a short stretch of speech, at most 15 different words: a call for help
+is short, and speech is cut at every half second of silence. In a longer stretch, a TV, a
+conversation, or Whisper making up sentences in a language nobody spoke ("I'm going to help you
+now..."), it is ignored. Each language ticked is one more chance for Whisper to make one up.
+
 `listen` prints everything Whisper heard. `serve` prints only phrases with a help word, so the hub
 keeps no running record of what is said at home.
 
