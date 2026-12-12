@@ -376,6 +376,22 @@ def test_an_alert_rings_the_family_app_and_its_follow_up_replaces_it_quietly(cla
     assert 'Help word "aiuto"' in alert["message"] and '"sto bene"' in follow_up["message"]
 
 
+def test_not_okay_after_a_help_word_tells_the_chat_and_rings_the_app_again(classifier):
+    sent, push = [], FakePush()
+    whisper = ScriptedWhisper("Aiuto!", "Stai bene?", "Non sto bene.")
+    start = now_ms()
+    with hub_hearing(classifier, whisper, sent, push=push) as client, phone(client) as websocket:
+        [ask] = stream(websocket, start, [0.5, 0])
+        stream(websocket, start, [0.5, 0], first_seq=2)  # the question, heard by the phone's own mic
+        played(websocket, ask, start, ended_after_s=3)
+        stream(websocket, start, [0.5, 0], first_seq=4)
+        eventually(lambda: len(sent) == 2 and len(push.pushes) == 2)
+
+    assert 'was "non sto bene": she says she is not okay.' in sent[1]
+    alert, again = push.pushes
+    assert again["alertId"] == alert["alertId"] and again["severity"] == "alert"  # rings, not a quiet notice
+    assert "Said she is not okay when checked." in again["message"]
+
 def thud_then_ask(websocket, start):
     """A thud, then ten seconds without movement: the hub asks before it alerts."""
     asks = stream(websocket, start, [0] * 11)
@@ -410,6 +426,19 @@ def test_a_thud_answered_sto_bene_does_not_alert(classifier, monkeypatch, capsys
 
     assert sent == []
 
+
+def test_a_thud_answered_non_sto_bene_alerts_without_waiting_out_the_window(classifier, monkeypatch):
+    monkeypatch.setattr(server, "ANSWER_WAIT_S", 30)
+    sent = []
+    start = now_ms()
+    with hub_hearing(classifier, ScriptedWhisper("Non sto bene"), sent, ThudInWindows(1)) as client:
+        with phone(client) as websocket:
+            ask = thud_then_ask(websocket, start)
+            played(websocket, ask, start, ended_after_s=10.5)
+            stream(websocket, start, [0.5, 0], first_seq=11)
+            eventually(lambda: sent)                    # well before the 30 s window ends
+
+    assert "possible fall" in sent[0] and "Said she is not okay when checked." in sent[0]
 
 def test_after_a_reassuring_answer_the_next_thud_is_checked_again(classifier, monkeypatch):
     monkeypatch.setattr(server, "ANSWER_WAIT_S", 0.5)

@@ -44,6 +44,10 @@ NEGATIONS = {"non", "no", "not", "nope", "ne", "nisam", "nije", "नहीं", 
 # English "don't" and "isn't", found before words() splits them at the apostrophe. A lone "t" would
 # also catch the Italian "t'ho detto" ("I told you"), which is not a negation.
 CONTRACTED_NOT = re.compile(r"n['’]t\b")
+# A negation right beside a fine word says she is not okay ("non sto bene", "not okay", "ठीक नहीं").
+# Not "no", "nope" or the Bosnian "ne": "No, sto bene" and "Ne, dobro sam" mean "no, I'm fine".
+NOT_WORDS = NEGATIONS - {"no", "nope", "ne"}
+NEGATION_AFTER = ("hi", "ur")  # Hindi and Urdu put it after the word: "ठीक नहीं", "theek nahi"
 
 
 def is_question(said: Utterance, sent_ms: int, ended_ms: int | None) -> bool:
@@ -72,9 +76,21 @@ def starts_during_question(start_ms: int, sent_ms: int, ended_ms: int | None) ->
 
 
 def answer(said: Utterance, fine_words: Mapping[str, Iterable[str]] = FINE_WORDS) -> tuple[str, str] | None:
-    """("help", word) or ("fine", phrase) if this speech answers the check, otherwise None."""
+    """("help", word), ("not_fine", "not okay") or ("fine", phrase) if this speech answers the check.
+
+    A plain "No" (or "No, no", "नहीं") is the answer to "Are you okay?" too: not okay.
+    None otherwise, also for a looser negation ("I don't feel okay"): the check then waits, and
+    without a clear answer it ends as no answer, which alerts as well.
+    """
     if said.help_words:
         return "help", said.help_words[0]
+    for language, text in said.texts.items():
+        if negated := not_fine(language, text, fine_words.get(language, ())):
+            return "not_fine", negated
+    for text in said.texts.values():
+        spoken = words(text)
+        if spoken and all(word in NEGATIONS for word in spoken):
+            return "not_fine", " ".join(spoken)
     for text in said.texts.values():
         if CONTRACTED_NOT.search(text.casefold()) or any(word in NEGATIONS for word in words(text)):
             return None
@@ -82,6 +98,27 @@ def answer(said: Utterance, fine_words: Mapping[str, Iterable[str]] = FINE_WORDS
         fine = find_phrases(text, fine_words.get(language, ()))
         if fine:
             return "fine", fine[0]
+    return None
+
+
+def not_fine(language: str, text: str, phrases: Iterable[str]) -> str | None:
+    """The fine phrase with the negation beside it ("not okay", "non sto bene"), if the text has one."""
+    spoken = words(text)
+    for phrase in phrases:
+        wanted = words(phrase)
+        for i in range(len(spoken) - len(wanted) + 1):
+            if not wanted or spoken[i : i + len(wanted)] != wanted:
+                continue
+            if language in NEGATION_AFTER:
+                after = spoken[i + len(wanted)] if i + len(wanted) < len(spoken) else ""
+                if after in NOT_WORDS:
+                    return f"{phrase} {after}"
+                continue
+            before = spoken[i - 1] if i > 0 else ""
+            if before in NOT_WORDS:
+                return f"{before} {phrase}"
+            if before == "t" and i > 1 and spoken[i - 2].endswith("n"):  # "isn't okay", split at the apostrophe
+                return f"not {phrase}"
     return None
 
 

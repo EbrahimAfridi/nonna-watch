@@ -427,11 +427,12 @@ class Hub:
                 self._raise_alert(listener, replace(check.alert, check_outcome=outcome), detected=check.detected)
             return
         stored = {"voiceCheck": {"asked": True, "result": outcome}}
-        if outcome == "fine":
+        if outcome in ("fine", "not_fine"):  # her own answer, which the family's chat hears too
             print(f"{listener.room:<12} {clock(check.alert.at_ms)}   FOLLOW-UP    answered \"{detail}\"")
-            message = follow_up_message(check.alert, listener.room, detail)
+            message = follow_up_message(check.alert, listener.room, detail, okay=outcome == "fine")
             stored["followUp"] = message
             self._deliver_later(listener.room, check.alert.at_ms, message)
+        if outcome == "fine":
             self._push_alert(listener.room, check.alert, message, quietly=True)  # replaces the ringing one
         else:
             self._push_alert(listener.room, replace(check.alert, check_outcome=outcome))
@@ -508,7 +509,7 @@ class Hub:
         if not askers:
             return "busy"
         outcomes = await asyncio.gather(*(self._ask_and_wait(listener, finding.type) for listener in askers))
-        for outcome in ("help", "fine"):
+        for outcome in ("help", "not_fine", "fine"):
             if outcome in outcomes:
                 return outcome
         unanswered = [outcome for outcome in outcomes if outcome != "paused"]

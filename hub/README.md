@@ -149,13 +149,16 @@ only fake history, so it would report missing routines every day.
 The phone asks "Are you okay?" (in the home's first language, so `Stai bene?` for `--languages
 it,en`) and the hub listens for 30 s after the question ends:
 
-- Thud or glass: the hub asks first and alerts only on a help word, no answer, or a phone that
-  cannot play the question.
-- Help word, screaming or crying: the alert goes out at once; if the answer is reassuring, a
-  follow-up says so.
+- Thud or glass: the hub asks first and alerts only on a help word, "not okay", no answer, or a
+  phone that cannot play the question.
+- Help word, screaming or crying: the alert goes out at once; the answer follows it as a message,
+  reassuring ("sto bene") or not ("non sto bene", which rings the family app again).
 
-Fine words are in `nonna_hub/voice_check.py`. An answer with a negation ("non sto bene", "I'm not
-okay") never counts as fine, so the check errs towards alerting. Everything heard while the question
+Fine words are in `nonna_hub/voice_check.py`. A negation right beside a fine word ("non sto bene",
+"I'm not okay", "ठीक नहीं", "nisam dobro") ends the check at once as not okay. Any other negation
+("I don't feel okay") never counts as fine either, so the check waits and errs towards alerting. A
+plain "no" on its own ("No", "No, no") is the answer "not okay", but before a fine word it is not:
+"No, sto bene" means "no, I'm fine". Everything heard while the question
 plays is ignored, because the question itself says "bene".
 
 A paused phone has its microphone off, so the hub never asks it: a thud or glass there alerts at

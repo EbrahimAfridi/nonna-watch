@@ -212,7 +212,8 @@ sends `ask`. The phone then:
 2. Plays it as an **alarm**, so it is heard when the phone is on silent or vibrate.
 3. Keeps streaming the microphone meanwhile.
 4. Tells the hub when the question ended (`ask_played`). The hub ignores the question itself and
-   listens for 30 s: "sto bene" means no alert; "aiuto", or no answer, alerts the family.
+   listens for 30 s: "sto bene" means no alert; "aiuto", "non sto bene", or no answer, alerts the
+   family.
 
 The third status line shows the last question: `Check-in question: played at 14:02:31`, or
 `not played, …` and why. When it cannot play, the phone says so at once and the hub alerts the

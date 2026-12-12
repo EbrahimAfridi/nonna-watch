@@ -121,7 +121,7 @@ Python helpers: `cloud/src/nonna_cloud/events.py` (`event_id`, `category_of`).
 | `status` | string | `"sent"` | `sent` → `seen` → `resolved`. The family app moves it forward. |
 | `answeredBy` | string or null | `"luca@gmail.com"` | Who pressed seen/resolved. |
 | `seenAt`, `resolvedAt` | Timestamp or null | | |
-| `voiceCheck` | map or null | `{"asked": true, "result": "no_answer"}` | `result`: `fine` / `help` / `no_answer` / `not_played` / `pending` (the hub's names, D27). Null if no voice check ran. |
+| `voiceCheck` | map or null | `{"asked": true, "result": "no_answer"}` | `result`: `fine` / `help` / `not_fine` ("non sto bene") / `no_answer` / `not_played` / `pending` (the hub's names, D27). Null if no voice check ran. |
 | `followUp` | string or null | `"She says she's okay"` | Set when she answers after an instant alert. |
 | `source` | string | `"hub"` | `hub` / `cloud` / `phone` / `routine`. |
 | `timings` | map, optional | `{"capturedMs": ..., "hubReceivedMs": ..., "aiDoneMs": ..., "alertSentMs": ...}` | Epoch milliseconds at each hop, for Experiment 1. `alertReceivedMs` is added by the family app if it can. |
