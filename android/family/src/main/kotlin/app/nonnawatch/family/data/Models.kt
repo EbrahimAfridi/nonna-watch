@@ -74,7 +74,7 @@ data class Alert(
     /** `sent`, `seen` or `resolved`. */
     val status: String,
     val answeredBy: String?,
-    /** `fine`, `help`, `no_answer`, `not_played` or `pending`; null when no voice check ran. */
+    /** `fine`, `help`, `not_fine`, `no_answer`, `not_played` or `pending`; null when no voice check ran. */
     val voiceCheck: String?,
     /** Set when she answered after an instant alert. */
     val followUp: String?,

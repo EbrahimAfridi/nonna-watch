@@ -24,6 +24,7 @@ ONE_OFF_KINDS = ("help_word", "thud", "glass")
 
 CHECK_OUTCOMES = {
     "help": "Asked for help when checked.",
+    "not_fine": "Said she is not okay when checked.",
     "no_answer": "No answer to the check-in question.",
     "not_played": "The listener could not ask the check-in question.",
 }
@@ -59,6 +60,7 @@ CHECK_RESULTS = {
     "fine": 'The check-in question in the {room} at {time} was answered "{answer}".',
     # Said even though a help word alerts by itself: within a minute of the last one it does not.
     "help": 'The check-in question in the {room} at {time} was answered with a call for help: "{answer}".',
+    "not_fine": 'The check-in question in the {room} at {time} was answered "{answer}": she says she is not okay.',
     "no_answer": "No answer to the check-in question in the {room} at {time}.",
     "not_played": "The {room} listener could not ask the check-in question at {time}.",
 }
@@ -70,12 +72,12 @@ def check_result_message(room: str, asked_ms: int, outcome: str, answer: str) ->
     return "Nonna Watch: " + CHECK_RESULTS[outcome].format(room=where, time=local_time(asked_ms), answer=answer)
 
 
-def follow_up_message(alert: Alert, room: str, answer: str) -> str:
-    """After an alert that went out at once: the reassuring answer to the voice check."""
+def follow_up_message(alert: Alert, room: str, answer: str, okay: bool = True) -> str:
+    """After an alert that went out at once: her answer to the voice check, reassuring or not."""
     where = room.replace("_", " ")
     return (
         f"Nonna Watch: After the alert in the {where} at {local_time(alert.at_ms)}, "
-        f'the answer to the check-in question was "{answer}".'
+        f'the answer to the check-in question was "{answer}"' + ("." if okay else ": she says she is not okay.")
     )
 
 
