@@ -18,6 +18,9 @@ DEFAULT_HELP_WORDS = {
     "bs": ("upomoć", "upomoc", "pomoć", "pomoc", "pomozite", "pomagajte"),
 }
 LANGUAGES = tuple(DEFAULT_HELP_WORDS)
+# Different words in one stretch of speech, at most, for a help word in it to count (find_help_words).
+# Long real calls in one breath had 10 to 14; Whisper's made-up English sentence that alerted had 16.
+HELP_SPEECH_MAX_WORDS = 15
 
 # Short-vowel marks that Urdu normally leaves out but Whisper sometimes writes, as in "بَجَو".
 ARABIC_VOWEL_MARKS = re.compile("[\u064b-\u065f\u0670]")
@@ -37,6 +40,19 @@ def words(text: str) -> list[str]:
         if word:
             found.append(word)
     return found
+
+
+def find_help_words(text: str, help_words: Iterable[str]) -> list[str]:
+    """The help words in text, if it is short enough to be a call for help; none in a long stretch.
+
+    A call is short ("Help!", "Aiuto, sono caduta, aiutatemi"), and speech is cut at every half
+    second of silence. A long stretch is a TV, a conversation, or Whisper making up sentences in a
+    language nobody spoke ("I'm going to help you now. I'm going to tell you everything..."). Words
+    are counted once, so Whisper stuck repeating "Help! Help! Help!..." is still a short call.
+    """
+    if len(set(words(text))) > HELP_SPEECH_MAX_WORDS:
+        return []
+    return find_phrases(text, help_words)
 
 
 def find_phrases(text: str, phrases: Iterable[str]) -> list[str]:

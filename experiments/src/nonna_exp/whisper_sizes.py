@@ -62,7 +62,7 @@ def main(argv: list[str] | None = None) -> None:
                                            condition_on_previous_text=False, without_timestamps=True)
             text = " ".join(s.text.strip() for s in segments)
             seconds = time.perf_counter() - t0
-            matched = hw.find_phrases(text, hw.DEFAULT_HELP_WORDS[c.lang])
+            matched = hw.find_help_words(text, hw.DEFAULT_HELP_WORDS[c.lang])
             rows.append({"size": size, "file": c.path.name, "lang": c.lang, "seconds": round(seconds, 3),
                          "caught": int(bool(matched)), "matched": "; ".join(matched)})
         caught = [r for r in rows if r["size"] == size]
