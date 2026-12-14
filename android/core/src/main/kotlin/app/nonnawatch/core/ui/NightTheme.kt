@@ -1,9 +1,11 @@
 package app.nonnawatch.core.ui
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -133,5 +135,8 @@ private val NightColors = darkColorScheme(
 /** The dark world both apps live in, whatever the phone's own theme. */
 @Composable
 fun NightTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = NightColors, typography = NightTypography, content = content)
+    MaterialTheme(colorScheme = NightColors, typography = NightTypography) {
+        // No Surface sits at the root, so without this, text, icons and tap ripples would default to black.
+        CompositionLocalProvider(LocalContentColor provides Night.Text, content = content)
+    }
 }
