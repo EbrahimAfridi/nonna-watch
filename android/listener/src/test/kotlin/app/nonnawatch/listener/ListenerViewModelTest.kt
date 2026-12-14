@@ -259,6 +259,23 @@ class ListenerViewModelTest {
     }
 
     @Test
+    fun theTopPillSaysWhenListeningDoesNotCoverTheRoom() {
+        val viewModel = viewModel()
+
+        control.state.value = running()
+        assertNull(viewModel.state.value.trouble)
+
+        control.state.value = running(mic = MicState.Problem("the microphone stopped working"))
+        assertEquals("Mic problem", viewModel.state.value.trouble)
+
+        control.state.value = running(hub = LinkState.Waiting("hub not reachable", retryInSeconds = 8))
+        assertEquals("Hub offline", viewModel.state.value.trouble)
+
+        control.state.value = running(hub = LinkState.Connecting) // a first connection is not a failure yet
+        assertNull(viewModel.state.value.trouble)
+    }
+
+    @Test
     fun theHubLineSaysHowManyLightChangesWait() {
         val viewModel = viewModel()
         val away = LinkState.Waiting("hub not reachable", retryInSeconds = 8)
@@ -635,6 +652,7 @@ class ListenerViewModelTest {
             state.phoneStatus,
         )
         assertTrue(state.phoneProblem)
+        assertEquals("Not sending", state.trouble)
     }
 
     @Test

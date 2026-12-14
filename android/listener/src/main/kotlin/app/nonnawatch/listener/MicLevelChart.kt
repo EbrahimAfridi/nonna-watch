@@ -27,6 +27,7 @@ fun MicLevelChart(levels: List<Float>, modifier: Modifier = Modifier) {
     }
 
     Canvas(modifier.fillMaxWidth().height(84.dp), contentDescription = description) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
         val step = size.width / LEVEL_SECONDS
         val dot = step * BAR_SHARE
         val rows = (size.height / step).toInt().coerceAtLeast(1)

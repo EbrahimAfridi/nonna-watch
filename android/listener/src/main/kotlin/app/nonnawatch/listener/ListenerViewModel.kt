@@ -56,6 +56,8 @@ data class ListenerUiState(
     val alertStatus: String = "",
     /** True when [alertStatus] or [phoneStatus] reports a refusal. */
     val phoneProblem: Boolean = false,
+    /** Why listening does not cover the room right now, in a word or two for the top pill; null when it does. */
+    val trouble: String? = null,
     /** The light sensor; empty while not listening or paused. */
     val lightStatus: String = "",
     /** The last check-in question the hub asked for; empty until it asks. */
@@ -313,6 +315,7 @@ class ListenerViewModel(
             )
             is ServiceState.Running -> {
                 val phone = service.phoneOnly
+                val phoneProblem = phone?.last?.problem != null || phone?.heartbeatProblem != null
                 screen.copy(
                     room = service.room,
                     target = service.target,
@@ -325,7 +328,8 @@ class ListenerViewModel(
                     phoneStatus = phone?.let { phoneStatus(it, signIn.homes) }.orEmpty(),
                     heardStatus = phone?.let(::heardStatus).orEmpty(),
                     alertStatus = phone?.last?.let { alertStatus(it, service.room) }.orEmpty(),
-                    phoneProblem = phone?.last?.problem != null || phone?.heartbeatProblem != null,
+                    phoneProblem = phoneProblem,
+                    trouble = trouble(service, phoneProblem),
                     lightStatus = service.light?.let(::lightStatus).orEmpty(),
                     questionStatus = service.question?.let(::questionStatus).orEmpty(),
                 )
@@ -414,6 +418,14 @@ private fun micStatus(mic: MicState): String = when (mic) {
     is MicState.Recording -> "Listening · ${formatDuration(mic.secondsRecorded)} recorded"
     MicState.Paused -> "Paused: the microphone and the light sensor are off"
     is MicState.Problem -> "Microphone problem: ${mic.message}. Trying again…"
+}
+
+/** A first connection is not a failure yet; a link waiting to retry is. */
+private fun trouble(service: ServiceState.Running, phoneProblem: Boolean): String? = when {
+    service.mic is MicState.Problem -> "Mic problem"
+    service.hub is LinkState.Waiting -> "${service.target.label} offline"
+    phoneProblem -> "Not sending"
+    else -> null
 }
 
 private fun lightStatus(light: LightStatus): String = when (light) {

@@ -113,10 +113,10 @@ fun ListenerScreen(viewModel: ListenerViewModel, picker: GoogleAccountPicker) {
         }
     }
 
-    val live = state.listening && !state.paused
+    val live = state.listening && !state.paused && state.trouble == null
     val mood by animateColorAsState(
         when {
-            state.phoneProblem -> Night.AlertDeep
+            state.trouble != null -> Night.AlertDeep
             state.paused -> Night.Amber
             state.listening -> Night.CalmDeep
             else -> Night.PanelHigher
@@ -133,7 +133,7 @@ fun ListenerScreen(viewModel: ListenerViewModel, picker: GoogleAccountPicker) {
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            TopBar(state.listening, state.paused)
+            TopBar(state)
             Hero(state, live)
 
             if (state.listening) {
@@ -270,7 +270,7 @@ fun ListenerScreen(viewModel: ListenerViewModel, picker: GoogleAccountPicker) {
 }
 
 @Composable
-private fun TopBar(listening: Boolean, paused: Boolean) {
+private fun TopBar(state: ListenerUiState) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(30.dp).clip(CircleShape).background(Night.CalmFill), contentAlignment = Alignment.Center) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White))
@@ -282,9 +282,11 @@ private fun TopBar(listening: Boolean, paused: Boolean) {
             style = MaterialTheme.typography.titleMedium,
             color = Night.TextFaint,
         )
+        val trouble = state.trouble
         when {
-            !listening -> StatusPill("Off", dot = Night.TextFaint)
-            paused -> StatusPill("Paused", dot = Night.Amber)
+            !state.listening -> StatusPill("Off", dot = Night.TextFaint)
+            trouble != null -> StatusPill(trouble, dot = Night.Danger, pulse = true)
+            state.paused -> StatusPill("Paused", dot = Night.Amber)
             else -> StatusPill("Live", dot = Night.Live, pulse = true)
         }
     }
@@ -298,8 +300,16 @@ private fun Hero(state: ListenerUiState, live: Boolean) {
             level = state.micLevels?.lastOrNull() ?: 0f,
             active = live,
             modifier = Modifier.fillMaxWidth().aspectRatio(1.2f),
-            tint = if (state.paused) Night.Amber else Night.AccentLight,
-            glow = if (state.paused) Night.Amber else Night.CalmBright,
+            tint = when {
+                state.trouble != null -> Night.AlertBright
+                state.paused -> Night.Amber
+                else -> Night.AccentLight
+            },
+            glow = when {
+                state.trouble != null -> Night.AlertDeep
+                state.paused -> Night.Amber
+                else -> Night.CalmBright
+            },
         )
         Text(state.room.label, style = MaterialTheme.typography.displayMedium, color = Night.Text)
         Text(
