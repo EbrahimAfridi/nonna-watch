@@ -1,6 +1,7 @@
 package app.nonnawatch.family.data
 
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.GeoPoint
 import java.util.Base64
 import java.util.Date
 
@@ -25,7 +26,24 @@ internal fun homeFrom(id: String, data: Map<String, Any?>) = Home(
         (contact as? Map<*, *>)?.let { Contact(it.text("name"), it.text("phone"), it.text("role")) }
     },
     clip = clipFrom(data["checkInClip"]),
+    photo = photoFrom(data["photo"]),
+    location = (data["location"] as? GeoPoint)?.let { HomeLocation(it.latitude, it.longitude) },
 )
+
+private fun photoFrom(value: Any?): SavedPhoto? {
+    val photo = value as? Map<*, *> ?: return null
+    val base64 = photo.text("base64").ifBlank { return null }
+    return SavedPhoto(base64, epochMs(photo["takenAt"]))
+}
+
+/** `homes/{id}.photo` for a new photo; the security rules allow exactly these fields. */
+internal fun photoValue(jpeg: ByteArray, takenAt: Any): Map<String, Any> = mapOf(
+    "mime" to "image/jpeg",
+    "base64" to Base64.getEncoder().encodeToString(jpeg),
+    "takenAt" to takenAt,
+)
+
+internal fun locationValue(location: HomeLocation) = GeoPoint(location.latitude, location.longitude)
 
 /** Null when there is no recording, or only a Cloud Storage path (Path A), which A8 does not read. */
 private fun clipFrom(value: Any?): SavedClip? {

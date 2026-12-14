@@ -1,6 +1,7 @@
 package app.nonnawatch.family.data
 
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.GeoPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -42,6 +43,40 @@ class FirestoreMappingTest {
         val home = homeFrom("piero", mapOf("languages" to "it", "helpWords" to listOf("aiuto"), "familyContacts" to listOf("Luca")))
 
         assertEquals(Home("piero", "piero", "", emptyList(), emptyMap(), emptyList()), home)
+    }
+
+    @Test
+    fun thePhotoAndTheLocationAreRead() {
+        val home = homeFrom(
+            "maria",
+            mapOf(
+                "photo" to mapOf("mime" to "image/jpeg", "base64" to "/9j/AAAA", "takenAt" to at),
+                "location" to GeoPoint(41.9028, 12.4964),
+            ),
+        )
+
+        assertEquals(SavedPhoto("/9j/AAAA", 1_795_698_192_400L), home.photo)
+        assertEquals(HomeLocation(41.9028, 12.4964), home.location)
+    }
+
+    @Test
+    fun aPhotoWithoutPicturesOrALocationThatIsNoPointAreLeftOut() {
+        val home = homeFrom("maria", mapOf("photo" to mapOf("mime" to "image/jpeg"), "location" to "41.9,12.5"))
+
+        assertNull(home.photo)
+        assertNull(home.location)
+    }
+
+    @Test
+    fun aNewPhotoIsSavedAsTheRulesAllow() {
+        val value = photoValue(byteArrayOf(-1, -40, -1), takenAt = "server time")
+
+        assertEquals(mapOf("mime" to "image/jpeg", "base64" to "/9j/", "takenAt" to "server time"), value)
+    }
+
+    @Test
+    fun aLocationIsSavedAsAPoint() {
+        assertEquals(GeoPoint(41.9028, 12.4964), locationValue(HomeLocation(41.9028, 12.4964)))
     }
 
     @Test

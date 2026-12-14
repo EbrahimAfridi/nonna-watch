@@ -41,6 +41,14 @@ interface FamilyRepository {
     suspend fun saveClip(homeId: String, clip: NewClip)
 
     suspend fun deleteClip(homeId: String)
+
+    /** Saves the family's photo of the person ([jpeg]), replacing the one before. */
+    suspend fun savePhoto(homeId: String, jpeg: ByteArray)
+
+    suspend fun deletePhoto(homeId: String)
+
+    /** Saves where the home is, replacing the place saved before. */
+    suspend fun saveLocation(homeId: String, location: HomeLocation)
 }
 
 /** Something Firestore refused or could not do, said for the person holding the phone. */
@@ -103,6 +111,20 @@ class FirestoreFamilyRepository(
 
     override suspend fun deleteClip(homeId: String) = writing {
         db.collection("homes").document(homeId).update("checkInClip", FieldValue.delete()).await()
+    }
+
+    override suspend fun savePhoto(homeId: String, jpeg: ByteArray) = writing {
+        db.collection("homes").document(homeId)
+            .update("photo", photoValue(jpeg, takenAt = FieldValue.serverTimestamp()))
+            .await()
+    }
+
+    override suspend fun deletePhoto(homeId: String) = writing {
+        db.collection("homes").document(homeId).update("photo", FieldValue.delete()).await()
+    }
+
+    override suspend fun saveLocation(homeId: String, location: HomeLocation) = writing {
+        db.collection("homes").document(homeId).update("location", locationValue(location)).await()
     }
 
     private suspend fun writing(write: suspend () -> Unit) {
