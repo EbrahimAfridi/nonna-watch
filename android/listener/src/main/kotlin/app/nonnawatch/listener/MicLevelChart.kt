@@ -3,23 +3,22 @@ package app.nonnawatch.listener
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
+import app.nonnawatch.core.ui.Night
 import kotlin.math.roundToInt
 
 /**
- * The last minute of sound as bars drawn on a Canvas, one per second, newest on the right and
- * taller when louder. [levels] are 0 to 1, oldest first (MicState.Recording.levels).
+ * The last minute of sound drawn on a Canvas as columns of dots, one per second, newest on the
+ * right and taller when louder; the top dots, the loud part, turn orange. [levels] are 0 to 1, oldest
+ * first (MicState.Recording.levels).
  */
 @Composable
 fun MicLevelChart(levels: List<Float>, modifier: Modifier = Modifier) {
-    val background = MaterialTheme.colorScheme.surfaceVariant
-    val barColor = MaterialTheme.colorScheme.primary
     val now = levels.lastOrNull()
     val description = if (now == null) {
         "Sound level: waiting for the first second"
@@ -27,22 +26,32 @@ fun MicLevelChart(levels: List<Float>, modifier: Modifier = Modifier) {
         "Sound level of the last minute; now ${(now * 100).roundToInt()} %"
     }
 
-    Canvas(modifier.fillMaxWidth().height(64.dp), contentDescription = description) {
-        drawRoundRect(background, cornerRadius = CornerRadius(8.dp.toPx()))
-        val padding = 6.dp.toPx()
-        val bars = levelBars(
-            levels = levels,
-            slots = LEVEL_SECONDS,
-            width = size.width - 2 * padding,
-            height = size.height - 2 * padding,
-            minHeight = 2.dp.toPx(),
-        )
+    Canvas(modifier.fillMaxWidth().height(84.dp), contentDescription = description) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
+        val step = size.width / LEVEL_SECONDS
+        val dot = step * BAR_SHARE
+        val rows = (size.height / step).toInt().coerceAtLeast(1)
+        val top = size.height - rows * step
+        // Every place a dot can be, faintly, so the silent part of the minute still has a shape.
+        val grid = buildList {
+            for (column in 0 until LEVEL_SECONDS) {
+                for (row in 0 until rows) add(Offset(column * step + step / 2, top + row * step + step / 2))
+            }
+        }
+        drawPoints(grid, PointMode.Points, Night.PanelHigher, strokeWidth = dot, cap = StrokeCap.Round)
+
+        val bars = levelBars(levels, LEVEL_SECONDS, size.width, rows * step, minHeight = step)
         for (bar in bars) {
-            drawRect(
-                barColor,
-                topLeft = Offset(padding + bar.left, padding + bar.top),
-                size = Size(bar.width, bar.height),
-            )
+            val column = (bar.left / step).toInt()
+            val lit = (bar.height / step).roundToInt().coerceIn(1, rows)
+            for (k in 0 until lit) {
+                val share = (k + 1) / rows.toFloat()
+                drawCircle(
+                    if (share > LOUD_SHARE) Night.AlertBright else Night.AccentLight,
+                    radius = dot / 2,
+                    center = Offset(column * step + step / 2, size.height - k * step - step / 2),
+                )
+            }
         }
     }
 }
@@ -76,3 +85,6 @@ internal fun levelBars(levels: List<Float>, slots: Int, width: Float, height: Fl
 
 /** Each bar takes 70 % of its place; the rest is the gap to the next bar. */
 private const val BAR_SHARE = 0.7f
+
+/** Dots above this share of the height are drawn orange: the loud part. */
+private const val LOUD_SHARE = 0.7f

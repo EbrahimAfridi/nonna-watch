@@ -95,8 +95,8 @@ class HomeViewModelTest {
         assertEquals(listOf(romeTime(2026, 11, 29, 0, 0)), repository.eventsAskedSince) // Rome's midnight
         assertEquals(
             listOf(
-                EventRow("b", "Toilet flush", "Bathroom · 13:00 · 12 s"),
-                EventRow("a", "Water tap, faucet", "Kitchen · 08:12 · 2 min"),
+                EventRow("b", "Toilet flush", "Bathroom · 12 s", time = "13:00", kind = SoundKind.WATER),
+                EventRow("a", "Water tap, faucet", "Kitchen · 2 min", time = "08:12", kind = SoundKind.WATER),
             ),
             viewModel.todayView().rows,
         )
@@ -205,6 +205,7 @@ class HomeViewModelTest {
                         urgent = true,
                         canMarkSeen = false, // seen already
                         canResolve = true,
+                        type = "thud",
                     ),
                     AlertRow(
                         id = "water_running_kitchen_1",
@@ -217,6 +218,7 @@ class HomeViewModelTest {
                         urgent = false,
                         canMarkSeen = true,
                         canResolve = true,
+                        type = "water_running",
                     ),
                 ),
             ),
@@ -385,5 +387,28 @@ class HomeViewModelTest {
         val row = alertRow(alert("a", "resolved"), nowMs = start, zone = rome)
         assertEquals(false, row.canMarkSeen)
         assertEquals(false, row.canResolve)
+    }
+
+    @Test
+    fun theTodayCardShowsAnOpenFallBeforeANewerNotice() {
+        fun row(id: String, urgent: Boolean, open: Boolean = true) = AlertRow(
+            id = id,
+            title = id,
+            detail = "",
+            message = "",
+            status = "",
+            voiceCheck = null,
+            followUp = null,
+            urgent = urgent,
+            canResolve = open,
+        )
+        val fall = row("thud_bathroom_1", urgent = true)
+        val water = row("water_running_kitchen_1", urgent = false)
+        val resolvedScream = row("scream_kitchen_1", urgent = true, open = false)
+
+        // Newest first: the notice came after the fall, yet the card keeps the fall.
+        assertEquals(fall, heroAlert(listOf(water, fall)))
+        assertEquals(water, heroAlert(listOf(water, resolvedScream))) // only the notice is open
+        assertNull(heroAlert(listOf(resolvedScream))) // nothing open: the calm card
     }
 }
