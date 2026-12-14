@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.nonnawatch.family.data.FamilyRepository
 import app.nonnawatch.family.data.HomeLocation
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
@@ -21,7 +22,6 @@ class LocationViewModel(
     private val locator: HomeLocator,
 ) : ViewModel() {
 
-    /** The location saved in the home, or null. */
     var saved by mutableStateOf<HomeLocation?>(null)
         private set
 
@@ -47,13 +47,17 @@ class LocationViewModel(
         notice = null
         viewModelScope.launch {
             try {
-                val here = locator.current()
-                if (here == null) {
-                    notice = "No location found. Turn on Location in the phone's quick settings, stand near a " +
-                        "window and try again."
-                } else {
-                    repository.saveLocation(homeId, here)
-                    notice = "Saved. Every alert now has a Directions button to this place."
+                val fix = locator.current()
+                notice = when {
+                    fix == null -> "No location found. Turn on Location in the phone's quick settings, stand " +
+                        "near a window and try again."
+                    fix.accuracyMeters > MAX_ERROR_METERS -> "Not saved: this position could be " +
+                        "${fix.accuracyMeters.roundToInt()} m off, too far to drive to. Turn on precise location " +
+                        "(Settings → Apps → Nonna Family → Permissions → Location), stand near a window and try again."
+                    else -> {
+                        repository.saveLocation(homeId, fix.location)
+                        "Saved. Every alert now has a Directions button to this place."
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -68,5 +72,10 @@ class LocationViewModel(
     fun locationDenied() {
         notice = "Saving the home's location needs location access. Allow it in Settings → Apps → " +
             "Nonna Family → Permissions."
+    }
+
+    companion object {
+        /** About a block: Directions still lead to the right street. Approximate location is far worse. */
+        const val MAX_ERROR_METERS = 100f
     }
 }

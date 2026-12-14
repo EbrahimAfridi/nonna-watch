@@ -16,7 +16,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import java.util.Locale
 
-/** Android 12+ lets the person grant only the approximate one; either is enough. */
+/**
+ * Asked together, so Android 12+ offers precise or approximate. Either lets the app look; an
+ * approximate position is then refused for being too far off, with a note on turning precise on.
+ */
 private val LOCATION_PERMISSIONS =
     arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
 

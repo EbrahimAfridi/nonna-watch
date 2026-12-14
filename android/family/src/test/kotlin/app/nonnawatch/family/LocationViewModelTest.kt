@@ -24,6 +24,7 @@ import org.junit.Test
 class LocationViewModelTest {
     private val repository = FakeRepository()
     private val rome = HomeLocation(41.9028, 12.4964)
+    private val sharp = LocationFix(rome, accuracyMeters = 12f)
 
     private fun home(location: HomeLocation? = null) =
         Home("maria", "Maria", "Europe/Rome", listOf("it"), emptyMap(), emptyList(), location = location)
@@ -47,7 +48,7 @@ class LocationViewModelTest {
 
     @Test
     fun savesWhereThePhoneIs() = runTest {
-        val viewModel = viewModel(locator = { rome })
+        val viewModel = viewModel(locator = { sharp })
 
         viewModel.saveHere()
 
@@ -67,6 +68,27 @@ class LocationViewModelTest {
     }
 
     @Test
+    fun aRoughPositionIsNotSaved() = runTest {
+        // What Android gives with only the approximate permission: blurred to about 2 km.
+        val viewModel = viewModel(locator = { LocationFix(rome, accuracyMeters = 2000f) })
+
+        viewModel.saveHere()
+
+        assertEquals(emptyList<HomeLocation>(), repository.savedLocations)
+        assertTrue(viewModel.notice!!.startsWith("Not saved: this position could be 2000 m off"))
+        assertFalse(viewModel.saving)
+    }
+
+    @Test
+    fun aPositionJustWithinTheLimitIsSaved() = runTest {
+        val viewModel = viewModel(locator = { LocationFix(rome, LocationViewModel.MAX_ERROR_METERS) })
+
+        viewModel.saveHere()
+
+        assertEquals(listOf(rome), repository.savedLocations)
+    }
+
+    @Test
     fun locationNotAllowedIsShownNotThrown() = runTest {
         val viewModel = viewModel(locator = { throw SecurityException("permission revoked") })
 
@@ -79,7 +101,7 @@ class LocationViewModelTest {
     @Test
     fun aFailedSaveSaysWhy() = runTest {
         repository.locationProblem = DataProblem("you are offline")
-        val viewModel = viewModel(locator = { rome })
+        val viewModel = viewModel(locator = { sharp })
 
         viewModel.saveHere()
 
@@ -89,7 +111,7 @@ class LocationViewModelTest {
 
     @Test
     fun aSecondTapWhileFindingIsIgnored() = runTest {
-        val found = CompletableDeferred<HomeLocation?>()
+        val found = CompletableDeferred<LocationFix?>()
         var asked = 0
         val viewModel = viewModel(locator = { asked += 1; found.await() })
 
@@ -97,7 +119,7 @@ class LocationViewModelTest {
         viewModel.saveHere()
         assertTrue(viewModel.saving)
 
-        found.complete(rome)
+        found.complete(sharp)
         runCurrent()
 
         assertEquals(1, asked)
@@ -113,7 +135,7 @@ class LocationViewModelTest {
 
     @Test
     fun deniedSaysWhereToAllowIt() = runTest {
-        val viewModel = viewModel(locator = { rome })
+        val viewModel = viewModel(locator = { sharp })
         assertNull(viewModel.notice)
 
         viewModel.locationDenied()

@@ -524,9 +524,10 @@ Two more parts of **Settings**, under the check-in question, each saved on its o
   JPEG of a few tens of KB (Path B: no Cloud Storage; the rules cap it at 200,000 characters). It
   then shows, round, next to the home's name for every member. **Delete** removes it.
 - **Where the home is.** **Save my current location**, tapped while standing in the home, asks for
-  location access (the approximate one is enough), takes the phone's position from Google's fused
-  location (GPS, Wi-Fi and cell towers, so it also works indoors) and saves it as
-  `homes/{id}.location`, a geopoint. Every alert card then has a **Directions** button that opens
+  location access, takes the phone's position from Google's fused location (GPS, Wi-Fi and cell
+  towers, so it also works indoors) and saves it as `homes/{id}.location`, a geopoint. A position
+  that could be more than 100 m off is refused, with a note: that includes every approximate one,
+  which Android blurs to about 2 km, so allow **precise** location when asked. Every alert card then has a **Directions** button that opens
   Google Maps with the way there; **Open in Maps** under the saved position does the same.
 
 Only the cropped photo and the two coordinates leave the phone; the full picture stays on it.
@@ -540,7 +541,8 @@ Only the cropped photo and the two coordinates leave the phone; the full picture
 2. A picture of two people: "2 faces found…".
 3. Settings → **Save my current location**, allow location: "Saved…" and the coordinates appear.
    On **Alerts**, each card has **Directions**, which opens Maps with the route to that point.
-4. Deny the camera or the location permission: the app says where to allow it.
+4. Deny the camera or the location permission: the app says where to allow it. Allow only the
+   approximate location: "Not saved: this position could be … m off", and nothing is saved.
 
 On the emulator the camera shows a made-up room with no face; set the AVD's front or back camera
 to **Webcam0** (Device Manager → Edit → Advanced settings) to use the laptop's. Its location is
