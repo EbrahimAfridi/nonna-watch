@@ -48,6 +48,8 @@ One document per person being looked after. `homeId` is short and readable, for 
 | `mode` | string | `"normal"` | `normal` / `visitor` / `away`. In `away` mode the routine and silence checks are off; in `visitor` mode they are relaxed. |
 | `settings` | map | see below | Every threshold is a setting (requirements: "Every time and threshold is a setting"). |
 | `checkInClip` | map, optional | `{"lang": "it", "mime": "audio/mp4", "base64": "...", "recordedAt": <server timestamp>}` | The family's own recording of the "Are you okay?" question, in the home's first language. Base64 under Path B; the app caps the audio at the contract's 200 KB (about 270 KB as base64, well inside Firestore's 1 MB per document). `recordedAt` is set by the server at every save (D49); the hub uses it as `checkin_clip`'s `clip_id` (e.g. its Unix ms as a string), so a new recording gets a new id. No `checkInClip`: `clip_id` null, and the phone speaks the question itself. |
+| `photo` | map, optional | `{"mime": "image/jpeg", "base64": "/9j/...", "takenAt": <server timestamp>}` | The family's photo of the person, shown at the top of the family app. Taken with the camera in the app, cropped around the one face ML Kit finds and saved as a 320 px JPEG (a few tens of KB). Base64 under Path B like `checkInClip`; the rules allow only `image/jpeg` and at most 200,000 characters. |
+| `location` | geopoint, optional | `41.9028, 12.4964` | Where the home is, saved once from the family app's location while someone stands in the home. The Directions button on each alert opens Google Maps with it. |
 
 ### `settings` map (defaults in brackets)
 
@@ -167,7 +169,8 @@ One document per signed-in family member, written by the family app itself.
 
 1. You must be signed in with a **verified email** (Google Sign-In always gives one).
 2. You can read a home, and everything under it, only if your email is in that home's `memberEmails`.
-3. Members can change a home's settings, languages, help words, contacts and mode. They **cannot** create
+3. Members can change a home's settings, languages, help words, contacts, mode, check-in recording, photo
+   (a JPEG of at most 200,000 base64 characters) and location (a geopoint). They **cannot** create
    or delete homes, and cannot remove themselves from `memberEmails` (so nobody locks themselves out by accident).
 4. Members can **only move alerts forward**: change `status`, `answeredBy`, `seenAt`, `resolvedAt`. They
    cannot edit the message or invent an alert, except phone-only mode, which may create events and
