@@ -3,6 +3,7 @@ package app.nonnawatch.family
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import androidx.camera.core.ImageProxy
+import androidx.core.graphics.scale
 import app.nonnawatch.family.data.await
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
@@ -27,7 +28,7 @@ class CameraPicture(private val bitmap: Bitmap) : Picture {
 
     override suspend fun squareJpeg(crop: CropBox, size: Int): ByteArray = withContext(Dispatchers.Default) {
         val square = Bitmap.createBitmap(bitmap, crop.left, crop.top, crop.size, crop.size)
-        val scaled = Bitmap.createScaledBitmap(square, size, size, true)
+        val scaled = square.scale(size, size)
         ByteArrayOutputStream().use { out ->
             scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
             out.toByteArray()
