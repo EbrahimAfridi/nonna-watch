@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Both apps' window: the same near-black as the Compose ground, so opening never flashes white. -->
+    <style name="Theme.NonnaWatch" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/nw_ground</item>
+        <item name="android:colorBackground">@color/nw_ground</item>
+    </style>
+
+    <color name="nw_ground">#FF050507</color>
+</resources>
