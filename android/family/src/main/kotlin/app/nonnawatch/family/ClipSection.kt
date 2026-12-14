@@ -32,8 +32,7 @@ fun ClipSection(viewModel: ClipViewModel) {
             "When the hub asks whether all is well, for example after a fall, the listener phone plays " +
                 "this instead of its own voice. Say the question in $languageName, at most " +
                 "${ClipViewModel.MAX_SECONDS} s, for " +
-                "example \"Mamma, stai bene?\". It is saved at once, apart from the Save button above. " +
-                "The hub does not send it to the listener phones yet.",
+                "example \"Mamma, stai bene?\". It is saved at once, apart from the Save button above.",
             style = MaterialTheme.typography.bodySmall,
         )
 

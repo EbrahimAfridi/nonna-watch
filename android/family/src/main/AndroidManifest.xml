@@ -9,6 +9,13 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- The app also works without a microphone; only recording the question needs one. -->
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- Takes the photo of the person in Settings; asked for when Take a photo is tapped. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Saves where the home is, for directions; asked for when Save my location is tapped.
+         Both are asked together so Android 12+ can offer precise; approximate is too far off to save. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <application
         android:allowBackup="false"

@@ -24,20 +24,19 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Languages, help words per language, and family contacts of one home; under them the check-in
- * question in the family's voice, which is saved on its own.
+ * question in the family's voice, the photo and where the home is, each saved on its own.
  */
 @Composable
-fun SettingsTab(viewModel: SettingsViewModel, clip: ClipViewModel) {
+fun SettingsTab(viewModel: SettingsViewModel, clip: ClipViewModel, photo: PhotoViewModel, location: LocationViewModel) {
     val form = viewModel.form
     val editable = !viewModel.loading && !viewModel.saving
     Column(
         modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // E8 is the hub task that reads these from Firestore; until then the hub ignores them.
         Text(
-            "Saved here for the whole family. The hub does not read them yet: until its next update it " +
-                "uses its own help words and the languages it was started with.",
+            "Saved here for the whole family. The hub picks them up while it runs, without a restart; a " +
+                "hub started with its own languages keeps those.",
             style = MaterialTheme.typography.bodySmall,
         )
         if (viewModel.loading) Text("Loading the settings…")
@@ -107,5 +106,11 @@ fun SettingsTab(viewModel: SettingsViewModel, clip: ClipViewModel) {
 
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         ClipSection(clip)
+
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        PhotoSection(photo)
+
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        LocationSection(location)
     }
 }

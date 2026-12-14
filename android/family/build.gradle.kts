@@ -50,6 +50,13 @@ dependencies {
     // "Local DB (Room)", the same Room as the listener's buffer.
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
+    // The photo of the person: CameraX takes it, ML Kit finds the face to crop around.
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.mlkit.face.detection)
+    // Where the home is, for the Directions button on alerts.
+    implementation(libs.play.services.location)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

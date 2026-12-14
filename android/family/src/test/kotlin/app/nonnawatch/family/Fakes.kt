@@ -9,6 +9,7 @@ import app.nonnawatch.family.data.FamilyRepository
 import app.nonnawatch.family.data.FamilyUser
 import app.nonnawatch.family.data.Home
 import app.nonnawatch.family.data.HomeChoiceStore
+import app.nonnawatch.family.data.HomeLocation
 import app.nonnawatch.family.data.HomeSummary
 import app.nonnawatch.family.data.NewClip
 import app.nonnawatch.family.data.PushRegistration
@@ -92,6 +93,13 @@ class FakeRepository : FamilyRepository {
     var clipDeletes = 0
     var clipProblem: Exception? = null
 
+    val savedPhotos = mutableListOf<ByteArray>()
+    var photoDeletes = 0
+    var photoProblem: Exception? = null
+
+    val savedLocations = mutableListOf<HomeLocation>()
+    var locationProblem: Exception? = null
+
     override fun homesOf(email: String): Flow<List<HomeSummary>> = flow {
         askedForHomesOf += email
         homesProblem?.let { throw it }
@@ -136,6 +144,23 @@ class FakeRepository : FamilyRepository {
     override suspend fun deleteClip(homeId: String) {
         clipProblem?.let { throw it }
         clipDeletes += 1
+    }
+
+    override suspend fun savePhoto(homeId: String, jpeg: ByteArray) {
+        saveGate?.await()
+        photoProblem?.let { throw it }
+        savedPhotos += jpeg
+    }
+
+    override suspend fun deletePhoto(homeId: String) {
+        photoProblem?.let { throw it }
+        photoDeletes += 1
+    }
+
+    override suspend fun saveLocation(homeId: String, location: HomeLocation) {
+        saveGate?.await()
+        locationProblem?.let { throw it }
+        savedLocations += location
     }
 }
 

@@ -30,7 +30,20 @@ data class Home(
     val contacts: List<Contact>,
     /** The family's recorded check-in question (A8); null when there is none. */
     val clip: SavedClip? = null,
+    /** The family's photo of the person; null when there is none. */
+    val photo: SavedPhoto? = null,
+    /** Where the home is, for directions; null until someone saves it. */
+    val location: HomeLocation? = null,
 )
+
+/**
+ * `homes/{id}.photo` under Path B: a small JPEG as base64 (docs/firestore-schema.md). [base64]
+ * stays a string here, so two Homes compare by content.
+ */
+data class SavedPhoto(val base64: String, val takenAtMs: Long?)
+
+/** `homes/{id}.location`: a point on the map, in degrees. */
+data class HomeLocation(val latitude: Double, val longitude: Double)
 
 /**
  * `homes/{id}.checkInClip` under Path B: the recording as base64 (docs/firestore-schema.md).

@@ -52,7 +52,7 @@ runs the AI on the audio and deletes it immediately. Only short text labels like
 | D11 | **Demo network:** a personal phone's hotspot. Laptop and listener phones join it. The listener phone is never the hotspot. No travel router. | University Wi-Fi blocks phone-to-laptop traffic. A MacBook cannot be on Wi-Fi and share Wi-Fi at the same time. |
 | D12 | **Hub laptop for the demo:** any of our laptops (Mac or Windows). Needs 8 GB RAM, ~5 GB disk, CPU from ~2018 or newer. Never run the Android emulator on the same laptop as the hub; use real phones. | YAMNet uses a few % CPU; Whisper base runs ~1 s per speech segment; total RAM ~2–3 GB. Fine for hours. |
 | D13 | **MEMS sensor on the form = the phone's built-in light sensor** ("lights on at 03:00" event). Nothing to buy. | |
-| D14 | We do **not** force GPS, CameraX, OpenCV or ML Kit. ML Kit has no audio API. Those form boxes stay unticked. | |
+| D14 | **Changed by D60.** The family app takes the person's photo with **CameraX**, keeps it only if **ML Kit** face detection finds one face, and saves the home's location from fused location (**GPS**) for directions. OpenCV stays unused; ML Kit still has no audio API. | Each is a small feature the family uses, not a box ticked for its own sake. |
 | D15 | **Daily Gemini summary** is optional and last. It earns nothing on the form. | |
 | D16 | **ESP32 microphone** (€12) and **travel router** (€25) are not bought unless the group decides otherwise after everything else works. | |
 | D17 | **Billing: Path B, Spark plan only, no card (D59, section 11).** No GCP education credits exist. | |
@@ -116,7 +116,7 @@ Security rules: a signed-in family member can read/write only the homes they are
 | Part | Tool |
 |---|---|
 | Listener app | Kotlin, `AudioRecord` 16 kHz mono 16-bit, foreground service (type `microphone`), OkHttp WebSocket, Canvas mic-level view, light sensor, Room buffer, Coroutines/Flow, MVVM |
-| Family app | Kotlin, Firebase Auth (Google Sign-In), Firestore snapshots as Flow, FCM push with "Call Maria / Call neighbour / Call 112" actions, timeline chart on Canvas, settings, Room cache, MVVM, unit tests |
+| Family app | Kotlin, Firebase Auth (Google Sign-In), Firestore snapshots as Flow, FCM push with "Call Maria / Call neighbour / Call 112" actions, timeline chart on Canvas, settings, Room cache, CameraX photo checked by ML Kit face detection, fused location for directions, MVVM, unit tests |
 | Phone-only mode | MediaPipe Audio Classifier (default model is YAMNet) via LiteRT, inside the listener app behind a "target: hub / cloud / local" setting |
 | Hub | Python 3.12, FastAPI, `websockets`, YAMNet TFLite, `silero-vad`, `faster-whisper`, `firebase-admin`, `python-telegram-bot` or raw HTTP |
 | Cloud | Firebase on the Spark plan (Firestore, Auth, FCM). No Cloud Functions, Cloud Scheduler, Cloud Run or Terraform: billing Path B (D59, section 11) |
@@ -247,6 +247,10 @@ only hard rule is that a milestone is not "done" until the test for it passes on
   no push and no Telegram message.
 - A11. Unit tests for ViewModels and any rule logic that lives on the phone. Done: tests in all
   three modules (ViewModels, the phone's rules, the protocol, the Firestore mapping).
+- A12. Family app: the person's photo and the home's location (D60). Done: CameraX takes the
+  photo, ML Kit checks for exactly one face on the phone, a 320 px square around it goes into
+  `homes/{id}.photo` (base64, Path B) and shows at the top of the app. The home's location comes
+  from fused location into `homes/{id}.location`; every alert card has a Directions button.
 
 ### Track: Cloud + experiments (B)
 
@@ -432,4 +436,7 @@ Three people, three AI assistants. To avoid redundant or diverging work:
 | Serverless | Cloud Functions + Scheduler (Path A only) |
 | VM/Container, Autoscaling, Load Balancer | Cloud Run (Path A only); load test shows scaling |
 | Terraform | Cloud pieces as Terraform (Path A only, last) |
-| GPS, CameraX, OpenCV, ML Kit | Not used |
+| CameraX | Family app: the person's photo, in Settings (D60) |
+| ML Kit, image processing | On-device face detection; crop around the face and scale to a 320 px JPEG |
+| GPS | The home's location from fused location; Directions on every alert |
+| OpenCV | Not used |

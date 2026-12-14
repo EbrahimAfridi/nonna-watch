@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import app.nonnawatch.family.data.Alert
 import app.nonnawatch.family.data.FamilyRepository
 import app.nonnawatch.family.data.Freshness
+import app.nonnawatch.family.data.Home
+import app.nonnawatch.family.data.HomeLocation
 import app.nonnawatch.family.data.SavedDay
 import app.nonnawatch.family.data.TimelineDao
 import app.nonnawatch.family.data.TimelineEvent
@@ -77,6 +79,10 @@ data class HomeUiState(
     val marking: Set<String> = emptySet(),
     /** Why the last Seen or Resolved did not work. */
     val alertProblem: String? = null,
+    /** The saved photo, as base64 JPEG, for the header. */
+    val photo: String? = null,
+    /** Where the home is, for the Directions button on each alert. */
+    val location: HomeLocation? = null,
 )
 
 /** Marking alerts: which are on their way, and the last problem. */
@@ -108,13 +114,13 @@ class HomeViewModel(
     /** The alerts as last read, for their current status when one is marked. */
     private var shownAlerts: Map<String, Alert> = emptyMap()
 
-    // One listener on the home document, for its time zone. While the screen is away for more
-    // than 5 s (app in the background), Firestore stops listening, which saves reads.
-    private val zone: Flow<ZoneId> = repository.home(homeId)
-        .map { zoneOf(it?.timezone, phoneZone) }
-        .catch { emit(phoneZone) } // without the home the lists still show, in the phone's zone
-        .distinctUntilChanged()
+    // One listener on the home document, for its time zone, photo and location. While the screen
+    // is away for more than 5 s (app in the background), Firestore stops listening, which saves reads.
+    private val home: Flow<Home?> = repository.home(homeId)
+        .catch { emit(null) } // without the home the lists still show, in the phone's zone
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), replay = 1)
+
+    private val zone: Flow<ZoneId> = home.map { zoneOf(it?.timezone, phoneZone) }.distinctUntilChanged()
 
     // The chart's "now" line moves on once a minute.
     private val today: Flow<Section<TodayView>> = zone
@@ -130,8 +136,8 @@ class HomeViewModel(
         .combine(zone) { alerts, zone -> ready(alerts.map { alertRow(it, clock(), zone) }) }
         .catch { emit(Section.Failed(it.message ?: "the alerts could not be read")) }
 
-    val state: StateFlow<HomeUiState> = combine(today, alerts, marking) { today, alerts, marking ->
-        HomeUiState(today, alerts, marking.ids, marking.problem)
+    val state: StateFlow<HomeUiState> = combine(today, alerts, marking, home) { today, alerts, marking, homeDoc ->
+        HomeUiState(today, alerts, marking.ids, marking.problem, photo = homeDoc?.photo?.base64, location = homeDoc?.location)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), HomeUiState())
 
     fun markSeen(alertId: String) = mark(alertId, "seen")
