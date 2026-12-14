@@ -50,7 +50,7 @@ uv sync            # Python 3.12 + libraries, into cloud/.venv (not committed)
 ## Run the tests
 
 ```powershell
-npm run test:rules   # starts a throwaway Firestore emulator, runs 52 rules tests, stops it
+npm run test:rules   # starts a throwaway Firestore emulator, runs 58 rules tests, stops it
 uv run pytest        # seed, routine, checks and bot tests (51), no emulator needed
 ```
 

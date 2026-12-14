@@ -15,8 +15,8 @@ import {
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
-  arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp,
-  setDoc, setLogLevel, Timestamp, updateDoc, where,
+  arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, GeoPoint, getDoc, getDocs, query,
+  serverTimestamp, setDoc, setLogLevel, Timestamp, updateDoc, where,
 } from 'firebase/firestore';
 
 const LUCA = 'luca@gmail.com';     // family member of Maria's home
@@ -118,6 +118,16 @@ describe('the family app, exactly as it writes (A7, A8, D49)', () => {
     await assertSucceeds(updateDoc(doc(luca(), 'homes/maria'), 'checkInClip', deleteField()));
   });
 
+  test('saving and deleting the photo of Maria, with a server takenAt', async () => {
+    await assertSucceeds(updateDoc(doc(luca(), 'homes/maria'), 'photo',
+      { mime: 'image/jpeg', base64: '/9j/AAAA', takenAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(luca(), 'homes/maria'), 'photo', deleteField()));
+  });
+
+  test("saving the home's location as a map point", async () => {
+    await assertSucceeds(updateDoc(doc(luca(), 'homes/maria'), 'location', new GeoPoint(41.9028, 12.4964)));
+  });
+
   test('resolving a new alert straight away also marks it seen', async () => {
     await assertSucceeds(updateDoc(doc(luca(), 'homes/maria/alerts/a1'), {
       status: 'resolved', answeredBy: LUCA, seenAt: serverTimestamp(), resolvedAt: serverTimestamp(),
@@ -184,6 +194,30 @@ describe('homes', () => {
 
   test('a stranger cannot change settings', async () => {
     await assertFails(updateDoc(doc(eve(), 'homes/maria'), { 'settings.longSilenceMinutes': 1 }));
+  });
+
+  test('the photo must be a JPEG with nothing extra', async () => {
+    await assertFails(updateDoc(doc(luca(), 'homes/maria'), 'photo', { mime: 'image/png', base64: 'AAAA' }));
+    await assertFails(updateDoc(doc(luca(), 'homes/maria'), 'photo',
+      { mime: 'image/jpeg', base64: 'AAAA', url: 'https://example.com/x.jpg' }));
+    await assertFails(updateDoc(doc(luca(), 'homes/maria'), 'photo', 'AAAA'));
+  });
+
+  test('a photo over the cap is refused', async () => {
+    await assertSucceeds(updateDoc(doc(luca(), 'homes/maria'), 'photo',
+      { mime: 'image/jpeg', base64: 'A'.repeat(200000) }));
+    await assertFails(updateDoc(doc(luca(), 'homes/maria'), 'photo',
+      { mime: 'image/jpeg', base64: 'A'.repeat(200001) }));
+  });
+
+  test('the location must be a map point', async () => {
+    await assertFails(updateDoc(doc(luca(), 'homes/maria'), 'location', '41.9,12.5'));
+    await assertFails(updateDoc(doc(luca(), 'homes/maria'), 'location', { lat: 41.9, lng: 12.5 }));
+  });
+
+  test('a stranger cannot set the photo or the location', async () => {
+    await assertFails(updateDoc(doc(eve(), 'homes/maria'), 'photo', { mime: 'image/jpeg', base64: 'AAAA' }));
+    await assertFails(updateDoc(doc(eve(), 'homes/maria'), 'location', new GeoPoint(41.9, 12.5)));
   });
 
   test('nobody can create or delete homes from an app', async () => {

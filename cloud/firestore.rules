@@ -38,6 +38,22 @@ service cloud.firestore {
       return r in ['kitchen', 'bathroom', 'bedroom', 'living_room', 'hallway'];
     }
 
+    // homes/{id}.photo: the family's photo of the person, a small JPEG as base64 (no Cloud
+    // Storage under Path B, like checkInClip). The cap keeps a document far from Firestore's 1 MB.
+    function validPhoto(home) {
+      return !('photo' in home)
+        || (home.photo is map
+            && home.photo.keys().hasOnly(['mime', 'base64', 'takenAt'])
+            && home.photo.mime == 'image/jpeg'
+            && home.photo.base64 is string
+            && home.photo.base64.size() <= 200000);
+    }
+
+    // homes/{id}.location: where the home is, for directions in the family app.
+    function validLocation(home) {
+      return !('location' in home) || home.location is latlng;
+    }
+
     function statusRank(s) {
       return s == 'sent' ? 0 : (s == 'seen' ? 1 : (s == 'resolved' ? 2 : -1));
     }
@@ -55,11 +71,13 @@ service cloud.firestore {
         && myEmail() in request.resource.data.memberEmails
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
              'name', 'timezone', 'languages', 'helpWords', 'fineWords', 'familyContacts',
-             'memberEmails', 'telegramChatId', 'mode', 'settings', 'checkInClip'])
+             'memberEmails', 'telegramChatId', 'mode', 'settings', 'checkInClip', 'photo', 'location'])
         && request.resource.data.mode in ['normal', 'visitor', 'away']
         && request.resource.data.languages is list
         && request.resource.data.helpWords is map
-        && request.resource.data.settings is map;
+        && request.resource.data.settings is map
+        && validPhoto(request.resource.data)
+        && validLocation(request.resource.data);
 
       // Homes are created and deleted only by the service account (seed script / admin).
       allow create, delete: if false;
