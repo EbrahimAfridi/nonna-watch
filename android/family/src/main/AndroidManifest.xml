@@ -12,6 +12,10 @@
     <!-- Takes the photo of the person in Settings; asked for when Take a photo is tapped. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Saves where the home is, for directions; asked for when Save my location is tapped.
+         Android 12+ lets the person grant only the approximate one, which is still enough. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <application
         android:allowBackup="false"

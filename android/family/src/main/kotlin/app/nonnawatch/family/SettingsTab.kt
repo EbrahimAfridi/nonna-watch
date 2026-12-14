@@ -24,10 +24,10 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Languages, help words per language, and family contacts of one home; under them the check-in
- * question in the family's voice and the photo, each saved on its own.
+ * question in the family's voice, the photo and where the home is, each saved on its own.
  */
 @Composable
-fun SettingsTab(viewModel: SettingsViewModel, clip: ClipViewModel, photo: PhotoViewModel) {
+fun SettingsTab(viewModel: SettingsViewModel, clip: ClipViewModel, photo: PhotoViewModel, location: LocationViewModel) {
     val form = viewModel.form
     val editable = !viewModel.loading && !viewModel.saving
     Column(
@@ -108,5 +108,8 @@ fun SettingsTab(viewModel: SettingsViewModel, clip: ClipViewModel, photo: PhotoV
 
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         PhotoSection(photo)
+
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        LocationSection(location)
     }
 }

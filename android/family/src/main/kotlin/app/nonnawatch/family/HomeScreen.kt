@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +41,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.nonnawatch.family.data.FamilyRepository
+import app.nonnawatch.family.data.HomeLocation
 import app.nonnawatch.family.data.TimelineDao
 
 private val TABS = listOf("Today", "Alerts", "Settings")
@@ -72,6 +74,9 @@ fun HomeScreen(
         ClipViewModel(homeId, repository, MediaVoiceRecorder(appContext), MediaVoicePlayer(appContext))
     }
     val photo: PhotoViewModel = viewModel(key = "photo-$homeId") { PhotoViewModel(homeId, repository) }
+    val location: LocationViewModel = viewModel(key = "location-$homeId") {
+        LocationViewModel(homeId, repository, FusedHomeLocator(appContext))
+    }
     val state by home.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(alertsRequest) { if (alertsRequest > 0) tab = ALERTS_TAB }
@@ -102,7 +107,7 @@ fun HomeScreen(
         when (tab) {
             0 -> TodayTab(state.today)
             ALERTS_TAB -> AlertsTab(state, notificationsOn, onSeen = home::markSeen, onResolved = home::markResolved)
-            else -> SettingsTab(settings, clip, photo)
+            else -> SettingsTab(settings, clip, photo, location)
         }
     }
 }
@@ -193,14 +198,22 @@ private fun AlertsTab(
         }
         SectionList(section = state.alerts, loading = "Loading the alerts…", empty = "No alerts.") { rows ->
             items(rows, key = { it.id }) { alert ->
-                AlertCard(alert, busy = alert.id in state.marking, onSeen = onSeen, onResolved = onResolved)
+                AlertCard(alert, state.location, busy = alert.id in state.marking, onSeen = onSeen, onResolved = onResolved)
             }
         }
     }
 }
 
+/** One alert; [home] adds a Directions button, for whoever drives over. */
 @Composable
-private fun AlertCard(alert: AlertRow, busy: Boolean, onSeen: (String) -> Unit, onResolved: (String) -> Unit) {
+private fun AlertCard(
+    alert: AlertRow,
+    home: HomeLocation?,
+    busy: Boolean,
+    onSeen: (String) -> Unit,
+    onResolved: (String) -> Unit,
+) {
+    val context = LocalContext.current
     Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
@@ -213,13 +226,16 @@ private fun AlertCard(alert: AlertRow, busy: Boolean, onSeen: (String) -> Unit, 
             alert.voiceCheck?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             alert.followUp?.let { Text("Follow-up: $it", style = MaterialTheme.typography.bodyMedium) }
             Text(alert.status, style = MaterialTheme.typography.labelLarge)
-            if (alert.canMarkSeen || alert.canResolve) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (alert.canMarkSeen || alert.canResolve || home != null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (alert.canMarkSeen) {
                         OutlinedButton(onClick = { onSeen(alert.id) }, enabled = !busy) { Text("Seen") }
                     }
                     if (alert.canResolve) {
                         Button(onClick = { onResolved(alert.id) }, enabled = !busy) { Text("Resolved") }
+                    }
+                    if (home != null) {
+                        TextButton(onClick = { openDirections(context, home) }) { Text("Directions") }
                     }
                 }
             }
