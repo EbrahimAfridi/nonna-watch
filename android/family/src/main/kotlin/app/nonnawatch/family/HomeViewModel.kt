@@ -40,7 +40,6 @@ sealed interface Section<out T> {
     data class Failed(val problem: String) : Section<Nothing>
 }
 
-/** One sound on today's timeline: "Water tap, faucet" over "Kitchen · 08:12 · 2 min". */
 /** One sound on Today: "Water tap", "Kitchen · 2 min" at "08:12", and its kind for the icon and colour. */
 data class EventRow(
     val id: String,
@@ -244,6 +243,13 @@ internal fun eventRows(events: List<TimelineEvent>, zone: ZoneId): List<EventRow
             kind = soundKind(event.category),
         )
     }
+
+/**
+ * The alert the Today card shows: the newest open urgent one, else the newest open notice, so a
+ * later "water left running" cannot hide a fall. [alerts] are newest first.
+ */
+internal fun heroAlert(alerts: List<AlertRow>): AlertRow? =
+    alerts.firstOrNull { it.canResolve && it.urgent } ?: alerts.firstOrNull { it.canResolve }
 
 internal fun alertRow(alert: Alert, nowMs: Long, zone: ZoneId) = AlertRow(
     id = alert.id,

@@ -388,4 +388,27 @@ class HomeViewModelTest {
         assertEquals(false, row.canMarkSeen)
         assertEquals(false, row.canResolve)
     }
+
+    @Test
+    fun theTodayCardShowsAnOpenFallBeforeANewerNotice() {
+        fun row(id: String, urgent: Boolean, open: Boolean = true) = AlertRow(
+            id = id,
+            title = id,
+            detail = "",
+            message = "",
+            status = "",
+            voiceCheck = null,
+            followUp = null,
+            urgent = urgent,
+            canResolve = open,
+        )
+        val fall = row("thud_bathroom_1", urgent = true)
+        val water = row("water_running_kitchen_1", urgent = false)
+        val resolvedScream = row("scream_kitchen_1", urgent = true, open = false)
+
+        // Newest first: the notice came after the fall, yet the card keeps the fall.
+        assertEquals(fall, heroAlert(listOf(water, fall)))
+        assertEquals(water, heroAlert(listOf(water, resolvedScream))) // only the notice is open
+        assertNull(heroAlert(listOf(resolvedScream))) // nothing open: the calm card
+    }
 }

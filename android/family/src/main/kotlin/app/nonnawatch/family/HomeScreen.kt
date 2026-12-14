@@ -21,14 +21,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -151,9 +156,11 @@ internal fun HomeLayout(
     settings: @Composable () -> Unit,
 ) {
     val alerts = (state.alerts as? Section.Ready)?.items.orEmpty()
-    val openAlert = alerts.firstOrNull { it.canResolve }
+    val openAlert = heroAlert(alerts)
     val mood by animateColorAsState(
         when {
+            state.alerts is Section.Failed -> Night.Amber
+            state.alerts !is Section.Ready -> Night.PanelHigher
             openAlert == null -> Night.CalmDeep
             openAlert.urgent -> Night.AlertDeep
             else -> Night.Amber
@@ -161,9 +168,11 @@ internal fun HomeLayout(
         tween(700),
         label = "mood",
     )
+    // Not the keyboard: Settings makes room for it itself, and the floating bar stays put under it.
+    val barsAndCutout = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     Box(Modifier.fillMaxSize().background(Night.Ground).dotGrid().ambientGlow(mood, 0.42f)) {
         // The tabs end above the system navigation bar, so BOTTOM_ROOM only has to clear the floating bar.
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(barsAndCutout)) {
             HomeHeader(name, email, state.photo, canChange, onChangeHome, onSignOut)
             AnimatedContent(
                 targetState = tab,
@@ -193,7 +202,7 @@ internal fun HomeLayout(
             onSelect = onTab,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
+                .windowInsetsPadding(barsAndCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
                 .padding(start = 20.dp, end = 20.dp, bottom = 12.dp)
                 .fillMaxWidth(),
         )
@@ -303,13 +312,19 @@ private fun TodayTab(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = BOTTOM_ROOM),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        // "All quiet" only once the alerts are read: a failed read must not look like a calm home.
         item(key = "hero") {
-            if (openAlert != null) {
-                AlertHero(openAlert, state.location, busy = openAlert.id in state.marking, onSeen, onResolved)
-            } else {
-                CalmHero((today as? Section.Ready)?.items?.rows?.firstOrNull())
+            when (val read = state.alerts) {
+                Section.Loading -> HeroNote("Checking alerts…")
+                is Section.Failed -> HeroNote("Could not read alerts", read.problem)
+                is Section.Ready -> if (openAlert != null) {
+                    AlertHero(openAlert, state.location, busy = openAlert.id in state.marking, onSeen, onResolved)
+                } else {
+                    CalmHero(today)
+                }
             }
         }
+        state.alertProblem?.let { problem -> item(key = "alert-problem") { QuietLine(problem, problem = true) } }
         when (today) {
             Section.Loading -> item(key = "loading") { QuietLine("Loading today's sounds…") }
             is Section.Failed -> item(key = "failed") { QuietLine("Could not load: ${today.problem}", problem = true) }
@@ -353,8 +368,23 @@ private fun LazyListScope.todaySections(view: TodayView) {
     items(view.rows, key = { it.id }) { SoundTile(it) }
 }
 
+/** Stands in for the Today card while the alerts are read, or when they could not be. */
 @Composable
-private fun CalmHero(last: EventRow?) {
+private fun HeroNote(title: String, problem: String? = null) {
+    Panel(Modifier.fillMaxWidth()) {
+        PanelHeader(
+            if (problem != null) CoreR.drawable.nw_warning else CoreR.drawable.nw_notifications,
+            title,
+            tint = if (problem != null) Night.Danger else Night.TextSoft,
+        )
+        problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Night.TextSoft) }
+    }
+}
+
+@Composable
+private fun CalmHero(today: Section<TodayView>) {
+    val last = (today as? Section.Ready)?.items?.rows?.firstOrNull()
+    val noSoundsYet = today is Section.Ready && last == null
     GlowCard(Night.CalmFill, Night.CalmBright, Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             StatusPill("All quiet", dot = Night.Live, pulse = true, background = Color(0x24FFFFFF), textColor = Color.White)
@@ -372,16 +402,21 @@ private fun CalmHero(last: EventRow?) {
             dot = 7.dp,
             color = Color.White,
             offColor = Color(0x1AFFFFFF),
-            contentDescription = last?.let { "Last sound at ${it.time}" } ?: "No sounds yet today",
+            contentDescription = last?.let { "Last sound at ${it.time}" } ?: "No last sound",
         )
         Spacer(Modifier.height(18.dp))
         Text(
-            if (last == null) "No sounds yet today" else "Last sound",
+            if (noSoundsYet) "No sounds yet today" else "Last sound",
             style = MaterialTheme.typography.labelMedium,
             color = Color.White.copy(alpha = 0.7f),
         )
         Text(
-            last?.title ?: "The day starts with the first sound",
+            when {
+                last != null -> last.title
+                noSoundsYet -> "The day starts with the first sound"
+                today is Section.Failed -> "Not loaded"
+                else -> "Loading…"
+            },
             style = MaterialTheme.typography.headlineSmall,
             color = Color.White,
         )
