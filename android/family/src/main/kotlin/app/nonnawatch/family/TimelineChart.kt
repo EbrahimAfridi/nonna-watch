@@ -1,27 +1,37 @@
 package app.nonnawatch.family
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import app.nonnawatch.core.R as CoreR
 import app.nonnawatch.core.Room
+import app.nonnawatch.core.ui.Night
 import app.nonnawatch.family.data.TimelineEvent
 import java.time.Instant
 import java.time.ZoneId
@@ -115,82 +125,111 @@ internal fun barEdges(bar: ChartBar, width: Float, minWidth: Float): Pair<Float,
     return minOf(left, width - minWidth).coerceAtLeast(0f) to width
 }
 
-/** Colours that people with colour blindness also tell apart (Okabe and Ito). */
-private fun colorOf(kind: SoundKind): Color = when (kind) {
-    SoundKind.SAFETY -> Color(0xFFD55E00)
-    SoundKind.WATER -> Color(0xFF0072B2)
+/**
+ * Colours that people with colour blindness also tell apart (Okabe and Ito), with the blue and
+ * grey lifted so they still read on the dark ground.
+ */
+internal fun kindColor(kind: SoundKind): Color = when (kind) {
+    SoundKind.SAFETY -> Color(0xFFFF6B3D)
+    SoundKind.WATER -> Color(0xFF56B4E9)
     SoundKind.CHORES -> Color(0xFFE69F00)
-    SoundKind.PEOPLE -> Color(0xFF009E73)
+    SoundKind.PEOPLE -> Color(0xFF21C08B)
     SoundKind.DOORS -> Color(0xFFCC79A7)
-    SoundKind.OTHER -> Color(0xFF999999)
+    SoundKind.OTHER -> Color(0xFF8E8E93)
+}
+
+@DrawableRes
+internal fun kindIcon(kind: SoundKind): Int = when (kind) {
+    SoundKind.SAFETY -> CoreR.drawable.nw_warning
+    SoundKind.WATER -> CoreR.drawable.nw_water_drop
+    SoundKind.CHORES -> CoreR.drawable.nw_skillet
+    SoundKind.PEOPLE -> CoreR.drawable.nw_footprint
+    SoundKind.DOORS -> CoreR.drawable.nw_door_open
+    SoundKind.OTHER -> CoreR.drawable.nw_tv
 }
 
 @Composable
 fun TimelineChart(chart: DayChart, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
-    val labelStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
-    val gridColor = MaterialTheme.colorScheme.outlineVariant
-    val nowColor = MaterialTheme.colorScheme.primary
-    val rowHeight = 28.dp
-    val axisHeight = 18.dp
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(color = Night.TextSoft)
+    val hourStyle = MaterialTheme.typography.labelSmall.copy(color = Night.TextFaint)
+    val rowHeight = 34.dp
+    val axisHeight = 20.dp
 
-    Column(modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Canvas(
             Modifier.fillMaxWidth().height(rowHeight * chart.rows.size + axisHeight),
             contentDescription = chart.description,
         ) {
             val labels = chart.rows.map { measurer.measure(it.label, labelStyle) }
-            val trackLeft = (labels.maxOfOrNull { it.size.width } ?: 0) + 8.dp.toPx()
+            val trackLeft = (labels.maxOfOrNull { it.size.width } ?: 0) + 12.dp.toPx()
             val trackWidth = size.width - trackLeft - 8.dp.toPx() // room for half of "24"
             if (trackWidth <= 0f) return@Canvas
             val rowPx = rowHeight.toPx()
-            val barHeight = rowPx * 0.6f
+            val barHeight = 14.dp.toPx()
+            val radius = CornerRadius(barHeight / 2)
             val rowsBottom = rowPx * chart.rows.size
             fun barTop(row: Int) = row * rowPx + (rowPx - barHeight) / 2
 
-            chart.rows.forEachIndexed { index, _ ->
-                val label = labels[index]
-                drawText(label, topLeft = Offset(0f, index * rowPx + (rowPx - label.size.height) / 2))
-                drawRect(trackColor, topLeft = Offset(trackLeft, barTop(index)), size = Size(trackWidth, barHeight))
-            }
+            val dash = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx()))
             for (mark in chart.hours) {
                 val x = trackLeft + mark.at * trackWidth
-                drawLine(gridColor, Offset(x, 0f), Offset(x, rowsBottom), strokeWidth = 1.dp.toPx())
-                val text = measurer.measure(mark.label, labelStyle)
-                drawText(text, topLeft = Offset(x - text.size.width / 2f, rowsBottom + 2.dp.toPx()))
+                drawLine(Night.Hairline, Offset(x, 0f), Offset(x, rowsBottom), 1.dp.toPx(), pathEffect = dash)
+                val text = measurer.measure(mark.label, hourStyle)
+                drawText(text, topLeft = Offset(x - text.size.width / 2f, rowsBottom + 4.dp.toPx()))
             }
             chart.rows.forEachIndexed { index, row ->
+                val label = labels[index]
+                drawText(label, topLeft = Offset(0f, index * rowPx + (rowPx - label.size.height) / 2))
+                drawRoundRect(
+                    Night.PanelHigher,
+                    topLeft = Offset(trackLeft, barTop(index)),
+                    size = Size(trackWidth, barHeight),
+                    cornerRadius = radius,
+                )
                 for (bar in row.bars) {
-                    val (left, right) = barEdges(bar, trackWidth, minWidth = 2.dp.toPx())
-                    drawRect(
-                        colorOf(bar.kind),
+                    val (left, right) = barEdges(bar, trackWidth, minWidth = 4.dp.toPx())
+                    drawRoundRect(
+                        kindColor(bar.kind),
                         topLeft = Offset(trackLeft + left, barTop(index)),
                         size = Size(right - left, barHeight),
+                        cornerRadius = radius,
                     )
                 }
             }
             chart.now?.let { now ->
                 val x = trackLeft + now * trackWidth
-                drawLine(nowColor, Offset(x, 0f), Offset(x, rowsBottom), strokeWidth = 2.dp.toPx())
+                drawLine(Night.AccentLight, Offset(x, 0f), Offset(x, rowsBottom), strokeWidth = 2.dp.toPx())
+                val top = Offset(x, 0f)
+                drawCircle(
+                    Brush.radialGradient(listOf(Night.AccentLight.copy(alpha = 0.55f), Color.Transparent), top, 10.dp.toPx()),
+                    10.dp.toPx(),
+                    top,
+                )
+                drawCircle(Night.AccentLight, 4.dp.toPx(), top)
             }
         }
         Legend(chart.kinds)
     }
 }
 
-/** Which colour is which kind of sound: only the kinds on today's chart, three to a line. */
+/** Which colour is which kind of sound: only the kinds on today's chart. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Legend(kinds: List<SoundKind>) {
-    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        kinds.chunked(3).forEach { line ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                line.forEach { kind ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(10.dp).background(colorOf(kind)))
-                        Text(kind.label, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelSmall)
-                    }
-                }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        kinds.forEach { kind ->
+            Row(
+                Modifier.clip(CircleShape).background(Night.PanelHigher).padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(kindColor(kind)))
+                Text(
+                    kind.label,
+                    Modifier.padding(start = 6.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Night.TextSoft,
+                )
             }
         }
     }
