@@ -34,10 +34,8 @@ fun SettingsTab(viewModel: SettingsViewModel, clip: ClipViewModel, photo: PhotoV
         modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // E8 is the hub task that reads these from Firestore; until then the hub ignores them.
         Text(
-            "Saved here for the whole family. The hub does not read them yet: until its next update it " +
-                "uses its own help words and the languages it was started with.",
+            "Saved here for the whole family. The hub picks them up while it runs, without a restart.",
             style = MaterialTheme.typography.bodySmall,
         )
         if (viewModel.loading) Text("Loading the settings…")
