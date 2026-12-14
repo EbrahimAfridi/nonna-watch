@@ -35,7 +35,8 @@ fun SettingsTab(viewModel: SettingsViewModel, clip: ClipViewModel, photo: PhotoV
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            "Saved here for the whole family. The hub picks them up while it runs, without a restart.",
+            "Saved here for the whole family. The hub picks them up while it runs, without a restart; a " +
+                "hub started with its own languages keeps those.",
             style = MaterialTheme.typography.bodySmall,
         )
         if (viewModel.loading) Text("Loading the settings…")
