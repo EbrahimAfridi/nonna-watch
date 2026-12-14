@@ -52,11 +52,9 @@ class PhotoViewModel(
     var stage by mutableStateOf<PhotoStage>(PhotoStage.Idle)
         private set
 
-    /** The photo saved in the home, or null. */
     var saved by mutableStateOf<SavedPhoto?>(null)
         private set
 
-    /** The person's name, as the home calls them. */
     var name by mutableStateOf("")
         private set
 

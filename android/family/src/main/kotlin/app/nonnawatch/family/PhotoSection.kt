@@ -30,9 +30,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +64,7 @@ fun PhotoSection(viewModel: PhotoViewModel) {
         if (allowed) viewModel.openCamera() else askCamera.launch(Manifest.permission.CAMERA)
     }
     val who = viewModel.name.ifBlank { "the person" }
+    var front by rememberSaveable { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Photo of $who", style = MaterialTheme.typography.titleMedium)
@@ -78,12 +82,15 @@ fun PhotoSection(viewModel: PhotoViewModel) {
                     if (saved != null) TextButton(onClick = viewModel::delete) { Text("Delete") }
                 }
             }
-            PhotoStage.Camera -> CameraCapture(
+            // One branch for both, so the preview and the chosen camera stay while ML Kit looks.
+            PhotoStage.Camera, PhotoStage.Checking -> CameraCapture(
+                checking = stage is PhotoStage.Checking,
+                front = front,
+                onFlip = { front = !front },
                 onPicture = viewModel::check,
                 onFailed = viewModel::captureFailed,
                 onCancel = viewModel::closeCamera,
             )
-            PhotoStage.Checking -> Text("Looking for the face…")
             is PhotoStage.Review -> {
                 Text("Cropped around the face. Save it if it looks right.")
                 JpegImage(stage.jpeg, "New photo of $who", 160.dp)
@@ -101,7 +108,14 @@ fun PhotoSection(viewModel: PhotoViewModel) {
 
 /** CameraX's preview with Capture, Flip and Cancel; the picture goes to [onPicture]. */
 @Composable
-private fun CameraCapture(onPicture: (Picture) -> Unit, onFailed: (String) -> Unit, onCancel: () -> Unit) {
+private fun CameraCapture(
+    checking: Boolean,
+    front: Boolean,
+    onFlip: () -> Unit,
+    onPicture: (Picture) -> Unit,
+    onFailed: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val controller = remember {
@@ -118,12 +132,24 @@ private fun CameraCapture(onPicture: (Picture) -> Unit, onFailed: (String) -> Un
     // CameraX hands the picture over off the main thread, so turning it upright does not stall the
     // screen. A shared pool, never shut down: a picture can still arrive after Cancel.
     val worker = remember { Dispatchers.Default.asExecutor() }
+    val main = remember { ContextCompat.getMainExecutor(context) }
+    val frontNow by rememberUpdatedState(front)
+    var canFlip by remember { mutableStateOf(false) }
     DisposableEffect(lifecycleOwner) {
         controller.bindToLifecycle(lifecycleOwner)
+        controller.initializationFuture.addListener(
+            {
+                canFlip = controller.hasCamera(BACK) && controller.hasCamera(FRONT)
+                // Some tablets have only a front camera: start on the one the device has.
+                if (!controller.hasCamera(lens(frontNow))) onFlip()
+            },
+            main,
+        )
         onDispose { controller.unbind() }
     }
-    val main = remember { ContextCompat.getMainExecutor(context) }
+    LaunchedEffect(front) { controller.cameraSelector = lens(front) }
     var taking by remember { mutableStateOf(false) }
+    val busy = taking || checking
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AndroidView(
@@ -132,7 +158,7 @@ private fun CameraCapture(onPicture: (Picture) -> Unit, onFailed: (String) -> Un
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
-                enabled = !taking,
+                enabled = !busy,
                 onClick = {
                     taking = true
                     controller.takePicture(
@@ -155,22 +181,25 @@ private fun CameraCapture(onPicture: (Picture) -> Unit, onFailed: (String) -> Un
                         },
                     )
                 },
-            ) { Text(if (taking) "Taking…" else "Capture") }
-            OutlinedButton(
-                enabled = !taking,
-                onClick = {
-                    controller.cameraSelector =
-                        if (controller.cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA) {
-                            CameraSelector.DEFAULT_FRONT_CAMERA
-                        } else {
-                            CameraSelector.DEFAULT_BACK_CAMERA
-                        }
-                },
-            ) { Text("Flip") }
+            ) {
+                Text(
+                    when {
+                        checking -> "Looking for the face…"
+                        taking -> "Taking…"
+                        else -> "Capture"
+                    },
+                )
+            }
+            if (canFlip) OutlinedButton(onClick = onFlip, enabled = !busy) { Text("Flip") }
             TextButton(onClick = onCancel) { Text("Cancel") }
         }
     }
 }
+
+private val BACK = CameraSelector.DEFAULT_BACK_CAMERA
+private val FRONT = CameraSelector.DEFAULT_FRONT_CAMERA
+
+private fun lens(front: Boolean) = if (front) FRONT else BACK
 
 /** The saved photo, round; nothing if it cannot be read. */
 @Composable
