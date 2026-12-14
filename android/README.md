@@ -286,7 +286,7 @@ new sound or alert appears about a second after the hub writes it.
   instead of the saved ones.
 
 Push notifications and call buttons came with A8, the timeline chart and the offline copy in Room
-with A9 (below).
+with A9, the photo and the home's location with A12 (below).
 
 ### What sign-in needs
 
@@ -511,6 +511,40 @@ the Firebase project (D42).
 6. **The copy itself:** in Android Studio, **App Inspection → Database Inspector →
    `family.db`** shows `cached_events` (today's events) and `cached_days` (when they were saved).
    **Sign out**, refresh the inspector: both tables are empty.
+
+## Family app: the photo and the home's location (A12)
+
+Two more parts of **Settings**, under the check-in question, each saved on its own (D60):
+
+- **Photo of Maria.** **Take a photo** opens the camera (CameraX; **Flip** switches to the front
+  one). ML Kit's face detector checks the picture on the phone, offline: its model is inside the
+  app. With no face, or more than one, the app says so and the camera stays open. With exactly
+  one, it crops a square around the face (1.8 times the face's size), shrinks it to 320 × 320 px
+  and shows it to keep or retake. **Save photo** writes it into `homes/{id}.photo` as a base64
+  JPEG of a few tens of KB (Path B: no Cloud Storage; the rules cap it at 200,000 characters). It
+  then shows, round, next to the home's name for every member. **Delete** removes it.
+- **Where the home is.** **Save my current location**, tapped while standing in the home, asks for
+  location access (the approximate one is enough), takes the phone's position from Google's fused
+  location (GPS, Wi-Fi and cell towers, so it also works indoors) and saves it as
+  `homes/{id}.location`, a geopoint. Every alert card then has a **Directions** button that opens
+  Google Maps with the way there; **Open in Maps** under the saved position does the same.
+
+Only the cropped photo and the two coordinates leave the phone; the full picture stays on it.
+
+### Test it
+
+1. Settings → **Take a photo**, allow the camera. Point it at a wall and tap **Capture**: "No face
+   found…", and the camera stays open. Point it at one person: the cropped circle appears.
+   **Save photo**: "Saved…", and the photo shows next to "Maria's home" at the top. In the
+   Firebase console, `homes/maria.photo` has `mime`, `base64` and `takenAt`.
+2. A picture of two people: "2 faces found…".
+3. Settings → **Save my current location**, allow location: "Saved…" and the coordinates appear.
+   On **Alerts**, each card has **Directions**, which opens Maps with the route to that point.
+4. Deny the camera or the location permission: the app says where to allow it.
+
+On the emulator the camera shows a made-up room with no face; set the AVD's front or back camera
+to **Webcam0** (Device Manager → Edit → Advanced settings) to use the laptop's. Its location is
+the one set in Extended controls → Location.
 
 ## Listener: phone-only mode (A10)
 
