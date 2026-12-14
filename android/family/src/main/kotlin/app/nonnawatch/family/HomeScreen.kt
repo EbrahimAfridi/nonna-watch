@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -43,6 +44,7 @@ import app.nonnawatch.family.data.TimelineDao
 
 private val TABS = listOf("Today", "Alerts", "Settings")
 private const val ALERTS_TAB = 1
+private val HEADER_PHOTO = 56.dp
 
 /**
  * One home: who is signed in, then the Today, Alerts and Settings tabs. [alertsRequest] goes up
@@ -69,6 +71,7 @@ fun HomeScreen(
     val clip: ClipViewModel = viewModel(key = "clip-$homeId") {
         ClipViewModel(homeId, repository, MediaVoiceRecorder(appContext), MediaVoicePlayer(appContext))
     }
+    val photo: PhotoViewModel = viewModel(key = "photo-$homeId") { PhotoViewModel(homeId, repository) }
     val state by home.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(alertsRequest) { if (alertsRequest > 0) tab = ALERTS_TAB }
@@ -76,12 +79,19 @@ fun HomeScreen(
     val notificationsOn = askForNotifications()
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-            Text("${screen.home.name}'s home", style = MaterialTheme.typography.headlineSmall)
-            Text("Signed in as ${screen.email}", style = MaterialTheme.typography.bodySmall)
-            Row {
-                if (screen.canChange) TextButton(onClick = onChangeHome) { Text("Change home") }
-                TextButton(onClick = onSignOut) { Text("Sign out") }
+        Row(
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            state.photo?.let { SavedPhotoImage(it, "Photo of ${screen.home.name}", HEADER_PHOTO) }
+            Column {
+                Text("${screen.home.name}'s home", style = MaterialTheme.typography.headlineSmall)
+                Text("Signed in as ${screen.email}", style = MaterialTheme.typography.bodySmall)
+                Row {
+                    if (screen.canChange) TextButton(onClick = onChangeHome) { Text("Change home") }
+                    TextButton(onClick = onSignOut) { Text("Sign out") }
+                }
             }
         }
         PrimaryTabRow(selectedTabIndex = tab) {
@@ -92,7 +102,7 @@ fun HomeScreen(
         when (tab) {
             0 -> TodayTab(state.today)
             ALERTS_TAB -> AlertsTab(state, notificationsOn, onSeen = home::markSeen, onResolved = home::markResolved)
-            else -> SettingsTab(settings, clip)
+            else -> SettingsTab(settings, clip, photo)
         }
     }
 }

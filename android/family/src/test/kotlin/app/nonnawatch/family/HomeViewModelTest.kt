@@ -8,6 +8,8 @@ import app.nonnawatch.family.data.Alert
 import app.nonnawatch.family.data.CachedDayRow
 import app.nonnawatch.family.data.DataProblem
 import app.nonnawatch.family.data.Home
+import app.nonnawatch.family.data.HomeLocation
+import app.nonnawatch.family.data.SavedPhoto
 import app.nonnawatch.family.data.TimelineEvent
 import app.nonnawatch.family.data.cachedRow
 import java.time.ZoneId
@@ -128,6 +130,22 @@ class HomeViewModelTest {
 
         assertEquals(romeTime(2026, 11, 30, 0, 0), repository.eventsAskedSince.last())
         assertEquals(emptyList<EventRow>(), viewModel.todayView().rows)
+    }
+
+    @Test
+    fun theHomesPhotoAndLocationFollowTheHomeDocument() = runTest {
+        repository.homeDoc.emit(home())
+        val viewModel = viewModel()
+        runCurrent()
+        assertNull(viewModel.state.value.photo)
+        assertNull(viewModel.state.value.location)
+
+        val location = HomeLocation(41.9028, 12.4964)
+        repository.homeDoc.emit(home().copy(photo = SavedPhoto("/9j/", takenAtMs = null), location = location))
+        runCurrent()
+
+        assertEquals("/9j/", viewModel.state.value.photo)
+        assertEquals(location, viewModel.state.value.location)
     }
 
     @Test
