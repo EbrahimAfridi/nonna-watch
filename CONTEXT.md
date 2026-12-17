@@ -280,7 +280,8 @@ only hard rule is that a milestone is not "done" until the test for it passes on
   `max-instances=3`; Terraform for Cloud Run, Artifact Registry, Scheduler, Firestore.
 - C9. Run the 7 experiments (requirements PDF, "Experiments"), 30 trials each, on edge and
   phone-only (Path B, D59). Slow network via netem / Link Conditioner / clumsy. Done so far:
-  Experiments 2 and 7, by formula (`experiments/results/exp2_data_volume.csv`).
+  Experiment 1 (hub and phone-only), 2 and 7 by formula, 3 and 4 on synthetic-voice and ESC-50 clips
+  (`experiments/results/`). Left: 5 (phone battery) and 6 (slow network).
 - C10. Slides, README polish, demo script.
 
 ### Integration milestones (in order)
